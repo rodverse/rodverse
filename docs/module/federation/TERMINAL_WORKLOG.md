@@ -65,3 +65,9 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 - User confirmed gateway npm test passed on VM (14 unit cases; raw output not independently inspected).
 - Legacy installer documents photointel-ssh.service, /etc/photointel-ssh.env and loopback 8789. Actual deployment still unknown.
 - 046221c: read-only inventory script, no credentials printed. Proposed candidate port 8791, subject to availability; keep existing tunnel and service unchanged until real SSH/SFTP and negative tests pass. No Python changes.
+
+## 2026-12-03 — 02.6 candidate provisioning
+
+- VM inventory supplied by user: 8789 occupied by Node (Orb MCP suspected), 8791 free, neither gateway unit nor legacy config found on this VM. Other hosts unverified.
+- 856cb04: staged Debian installer, dedicated unprivileged user, tests before copying, protected config, no automatic start or tunnel changes. Requires system-accessible Node >=24; mise under /home is deliberately rejected. Without a lockfile dependency resolution is not reproducible; verify before production.
+- Added hardened systemd template. Infisical provisioning, runtime installation, real SSH smoke and Orb project registration pending. No infrastructure changed; no Python added.
