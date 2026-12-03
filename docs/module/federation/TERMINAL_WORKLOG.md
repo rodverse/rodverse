@@ -75,3 +75,7 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 ## 02.7 — local installation and SSH identity
 
 User-provided VPS evidence: dedicated Node 24.22.3/npm 11.19.1; installer completed, 14/14 tests passed; systemd unit loaded/inactive. Local SSH port 22, dedicated key authorized once, pinned ED25519 authentication succeeded and negative host verification rejected. Both gateway connection paths now restrict negotiation to ED25519; default port 8791. Reinstall updated source before activation. Secret synchronization, full PTY/SFTP integration, Access and tunnel remain pending. Orb registry updated locally but API still returns 400.
+
+## 02.8 — Local integration verified (2026-12-03)
+
+VPS evidence supplied by operator: Node 24.22.3, systemd active on loopback 8791, PID 3905831. At d15f951, 14/14 unit tests and all five smoke checks passed: health, unauthenticated WebSocket rejection, PTY/resize, ticket replay rejection, SFTP list/read/write/version conflict. Prior SFTP 503 resolved after SSH_FX_EOF handling. Added regression test (execution pending). Local secret configured; Infisical synchronization, Access policy, Tunnel and browser validation remain pending. Do not publish origin until Access service authentication is verified.
