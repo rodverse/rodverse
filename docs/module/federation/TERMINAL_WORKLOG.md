@@ -71,3 +71,7 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 - VM inventory supplied by user: 8789 occupied by Node (Orb MCP suspected), 8791 free, neither gateway unit nor legacy config found on this VM. Other hosts unverified.
 - 856cb04: staged Debian installer, dedicated unprivileged user, tests before copying, protected config, no automatic start or tunnel changes. Requires system-accessible Node >=24; mise under /home is deliberately rejected. Without a lockfile dependency resolution is not reproducible; verify before production.
 - Added hardened systemd template. Infisical provisioning, runtime installation, real SSH smoke and Orb project registration pending. No infrastructure changed; no Python added.
+
+## 02.7 — local installation and SSH identity
+
+User-provided VPS evidence: dedicated Node 24.22.3/npm 11.19.1; installer completed, 14/14 tests passed; systemd unit loaded/inactive. Local SSH port 22, dedicated key authorized once, pinned ED25519 authentication succeeded and negative host verification rejected. Both gateway connection paths now restrict negotiation to ED25519; default port 8791. Reinstall updated source before activation. Secret synchronization, full PTY/SFTP integration, Access and tunnel remain pending. Orb registry updated locally but API still returns 400.
