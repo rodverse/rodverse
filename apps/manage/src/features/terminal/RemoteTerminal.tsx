@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal, useTerminal } from '@wterm/react';
 import { GhosttyCore } from '@wterm/ghostty';
 import '@wterm/react/css';
+import { encodeCtrl, sendFrame, toolbarKeys, type ClientFrame } from './terminalTransport';
 
 export type Status = 'idle' | 'connecting' | 'connected' | 'closed' | 'error';
 type Frame = { type: 'ready' } | { type: 'stdout'; data: string } | { type: 'error'; message: string } | { type: 'exit'; code: number | null } | { type: 'pong' };
@@ -27,20 +28,9 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
   const socket = useRef<WebSocket | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
-  const send = useCallback((frame: { type: string; [key: string]: unknown }) => {
-    const ws = socket.current;
-    if (ws?.readyState !== WebSocket.OPEN || (frame.type !== 'resize' && status !== 'connected')) {
-      if (frame.type === 'stdin') setNotice('Entrada não enviada: sessão indisponível.');
-      return;
-    }
-    const payload = JSON.stringify(frame);
-    if (ws.bufferedAmount + new TextEncoder().encode(payload).byteLength > 65536) {
-      setNotice(frame.type === 'stdin' ? 'Entrada não enviada: conexão congestionada.' : 'Redimensionamento não enviado: conexão congestionada.');
-      return;
-    }
-    try { ws.send(payload); } catch {
-      setNotice('Falha no envio. Nenhuma entrada será reenviada automaticamente.');
-    }
+  const send = useCallback((frame: ClientFrame) => {
+    const error = sendFrame(socket.current, status === 'connected', frame);
+    if (error) setNotice(error);
   }, [status]);
   const disconnect = useCallback(() => {
     generation.current++;
@@ -73,7 +63,8 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
       pending.current = false;
       ws.onopen = () => {
         if (attempt !== generation.current) { ws.close(); return; }
-        ws.send(JSON.stringify({ type: 'resize', ...dimensions.current }));
+        const error = sendFrame(ws, false, { type: 'resize', ...dimensions.current });
+        if (error) setNotice(error);
         focus();
       };
       ws.onmessage = event => {
@@ -116,21 +107,18 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
       {core ? <Terminal core={core} ref={ref} className="min-h-[320px] flex-1 overflow-hidden p-2" autoResize
         onData={data => {
           if (ctrl) {
-            const key = data.length === 1 ? data.toUpperCase().charCodeAt(0) : 0;
-            send({ type: 'stdin', data: key >= 64 && key <= 95 ? String.fromCharCode(key - 64) : data });
+            send({ type: 'stdin', data: encodeCtrl(data) });
             setCtrl(false);
           } else send({ type: 'stdin', data });
         }}
-        onResize={(cols, rows) => { dimensions.current = { cols, rows }; send({ type: 'resize', cols, rows }); }}
+        onResize={(cols, rows) => { if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 20 || cols > 500 || rows < 5 || rows > 200) return; dimensions.current = { cols, rows }; send({ type: 'resize', cols, rows }); }}
         onError={() => setNotice('Falha ao inicializar WTerm')} /> : <div className="p-4 text-sm text-carbon-400">Carregando Ghostty…</div>}
       <div className="flex flex-wrap gap-1 border-t border-carbon-800 p-2 sm:hidden">
         <button type="button" aria-pressed={ctrl} disabled={status !== 'connected'}
           className={'min-h-11 rounded-lg border px-3 text-sm disabled:opacity-40 ' +
             (ctrl ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')}
           onClick={() => { setCtrl(value => !value); focus(); }}>Ctrl</button>
-        {([['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl+C', '\x03'], ['Ctrl+D', '\x04'],
-          ['←', '\x1b[D'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['→', '\x1b[C'],
-          ['Home', '\x1b[H'], ['End', '\x1b[F'], ['PgUp', '\x1b[5~'], ['PgDn', '\x1b[6~']] as const).map(([label, sequence]) =>
+        {toolbarKeys.map(([label, sequence]) =>
           <button type="button" key={label} className="min-h-11 rounded-lg border border-carbon-700 px-3 text-sm disabled:opacity-40"
             disabled={status !== 'connected'} onClick={() => { send({ type: 'stdin', data: sequence }); setCtrl(false); focus(); }}>{label}</button>)}
       </div>
