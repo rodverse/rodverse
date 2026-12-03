@@ -22,3 +22,10 @@ Shell owns UI/keymaps; Rodverse owns SSH/SFTP authorization; Orb retains control
 RemoteTerminal has double-escaped control bytes and silent input rejection; TerminalPage has hardcoded status and unmounts terminal on editor switch. Python gateway lacks ready frame and host pinning requires negative test. No runtime validation yet.
 
 Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMINAL_WORKLOG.md), [Orb](https://github.com/rodkisten/orb/blob/main/docs/terminal-integration.md), [RodSandbox](https://github.com/rodkisten/rodsandbox/blob/main/docs/terminal-integration.md).
+
+## 2026-12-03 — 01.1–01.4 implemented, verification pending
+
+- 5de143d: correct toolbar control bytes.
+- 090b375: explicit input rejection on unavailable/congested sockets, UTF-8 byte budget, send failure notice, connection status callback. No replay.
+- d126fc3: real connection status in header; keep terminal mounted across editor tabs. Switching targets still closes SSH. Hidden terminal resize behavior requires device validation.
+- Publication fallback: GitHub contents API, sequential commits because Orb publication and atomic tree retrieval failed. No Python changes. Unit tests, build, deployment and Safari validation pending. Next: 01.5–01.6.
