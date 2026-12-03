@@ -54,3 +54,8 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 
 - 5e2e713: enable write operation with SHA-256 version checks before and immediately before replacement, exclusive same-directory temporary file, chunked writes, ordinary permission bits, OpenSSH atomic rename extension, best-effort cleanup and per-target/path in-process write lock (423).
 - No non-atomic fallback. External writers and path aliases can still race; this is optimistic conflict detection, not strict CAS. Ownership/ACL/xattrs are not preserved; timeout or disconnect may leave a temporary file or uncertain outcome. No automatic retries. Verify ssh2 API compatibility and real server behavior before cutover. No Python changes. Next: unit and integration security tests.
+
+## 2026-12-03 — 02.4 SFTP unit coverage
+
+- 4ce0329: 14 native node:test cases with in-memory SFTP fixtures, including path/auth rejection, UTF-8/BOM, size limits, atomic writes, stale/external version conflict, temporary cleanup, directory filtering/limits, HTTP allowlist and concurrent write rejection.
+- f2375e2: npm test in apps/manage-terminal-gateway. No dependencies added. Tests authored but not executed; actual ssh2 host-key rejection, ticket replay, real SFTP permissions and live gateway cutover still require integration validation. No Python changes.
