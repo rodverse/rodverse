@@ -43,3 +43,9 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 - ad6d46a: correct double-escaped path control-character validation in Manage.
 - dddfe89: minimal loopback health endpoint, bounded stderr output, explicit not-ready input error and close on SSH stream backpressure (no replay; accepted buffered input may have uncertain delivery).
 - Host Agent rodverse checkout probe returned HTTP 400; live gateway identity and test execution remain unverified. Next: Node SFTP contract and negative security tests. No Python changes.
+
+## 2026-12-03 — 02.2 Node SFTP read-only baseline
+
+- f0941c7: files.mjs authenticated bounded JSON handler, allowlist, absolute path validation, separate concurrency cap of three, timeout, bounded directory enumeration, regular-file UTF-8 reads and SHA-256 versions. Symlinks/special entries omitted from listings; lstat/open race remains to review.
+- 38f6599: wire POST /files to pinned ssh2 connection. Write explicitly unavailable (503); do not cut over legacy gateway yet. No new dependencies or Python changes.
+- Tests and live SSH validation pending; next implement conditional atomic write and negative tests. Do not claim strict compare-and-swap against external writers: SFTP rename alone cannot guarantee it.
