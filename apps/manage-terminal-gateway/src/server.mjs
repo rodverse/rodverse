@@ -52,6 +52,7 @@ function connectPinned(vm) {
   ssh.connect({
     host: vm.host, port: vm.port, username: vm.username, privateKey,
     readyTimeout: 12000, keepaliveInterval: 15000,
+    algorithms: { serverHostKey: ['ssh-ed25519'] },
     hostVerifier: key => createHash('sha256').update(key).digest('base64').replace(/=+$/, '') === expected,
   });
   return ssh;
@@ -164,8 +165,9 @@ wss.on('connection', (ws, claims) => {
   ssh.connect({
     host: vm.host, port: vm.port, username: vm.username, privateKey,
     readyTimeout: 12000, keepaliveInterval: 15000,
+    algorithms: { serverHostKey: ['ssh-ed25519'] },
     hostVerifier: key => createHash('sha256').update(key).digest('base64').replace(/=+$/, '') === expected,
   });
 });
 setInterval(() => { const now = Date.now() / 1000; for (const [jti, exp] of usedTickets) if (exp < now) usedTickets.delete(jti); }, 30000).unref();
-server.listen(Number(process.env.PORT || 8789), '127.0.0.1', () => console.log('Terminal SSH gateway listening on loopback'));
+server.listen(Number(process.env.PORT || 8791), '127.0.0.1', () => console.log('Terminal SSH gateway listening on loopback'));
