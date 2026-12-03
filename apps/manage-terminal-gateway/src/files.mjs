@@ -1,4 +1,5 @@
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { timingSafeEqual, createHash, randomBytes } from 'node:crypto';
+import { posix } from 'node:path';
 import { TextDecoder } from 'node:util';
 
 const MAX_FILE = 1024 * 1024;
@@ -82,8 +83,40 @@ export async function readText(sftp, path) {
   catch { throw fail(415); }
   return { content, version: createHash('sha256').update(bytes).digest('hex') };
 }
+export async function writeText(sftp, path, content, version) {
+  if (typeof content !== 'string' || typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version)) throw fail(400);
+  const bytes = Buffer.from(content, 'utf8');
+  if (bytes.length > MAX_FILE) throw fail(413);
+  const original = await readText(sftp, path);
+  if (original.version !== version) throw fail(409);
+  const attrs = await call(sftp, 'lstat', path);
+  if (!attrs.isFile()) throw fail(400);
+  const temp = posix.join(posix.dirname(path), '.rod-' + randomBytes(16).toString('hex'));
+  let created = false;
+  try {
+    const handle = await call(sftp, 'open', temp, 'wx', { mode: 0o600 });
+    created = true;
+    try {
+      for (let offset = 0; offset < bytes.length; offset += 32768) {
+        const length = Math.min(32768, bytes.length - offset);
+        await call(sftp, 'write', handle, bytes, offset, length, offset);
+      }
+      await call(sftp, 'fsetstat', handle, { mode: attrs.mode & 0o777 });
+    } finally { await call(sftp, 'close', handle); }
+    const latest = await readText(sftp, path);
+    if (latest.version !== version) throw fail(409);
+    // Require atomic OpenSSH replacement; never fall back to unlink + rename.
+    await call(sftp, 'ext_openssh_rename', temp, path);
+    created = false;
+    return { version: createHash('sha256').update(bytes).digest('hex') };
+  } finally {
+    if (created) { try { await call(sftp, 'unlink', temp); } catch { /* best-effort cleanup */ } }
+  }
+}
+
 export function createFilesHandler({ secret, targets, connect }) {
   let active = 0;
+  const writes = new Set();
   return async (req, res) => {
     if (!authorized(req.headers['x-terminal-gateway-secret'], secret)) return reply(res, 403, { message: 'Forbidden' });
     if (req.headers['content-type']?.split(';')[0]?.trim() !== 'application/json') return reply(res, 415, { message: 'Expected JSON' });
@@ -91,6 +124,7 @@ export function createFilesHandler({ secret, targets, connect }) {
     if (active >= 3) return reply(res, 503, { message: 'Gateway busy' });
     active++;
     let ssh;
+    let lock;
     let expired = false;
     const timer = setTimeout(() => { expired = true; ssh?.destroy(); reply(res, 503, { message: 'Timeout' }); req.destroy(); }, 14000);
     try {
@@ -99,8 +133,14 @@ export function createFilesHandler({ secret, targets, connect }) {
           !['list', 'read', 'write'].includes(body.operation) || !targets.has(body.targetId) ||
           !validPath(body.path) || typeof body.subject !== 'string' || !body.subject.includes('@'))
         throw fail(400);
-      if (body.operation === 'write') throw fail(503);
-      if ('content' in body || 'version' in body) throw fail(400);
+      if (body.operation === 'write') {
+        if (typeof body.content !== 'string' || typeof body.version !== 'string' || !/^[a-f0-9]{64}$/.test(body.version)) throw fail(400);
+        if (Buffer.byteLength(body.content) > MAX_FILE) throw fail(413);
+        const key = JSON.stringify([body.targetId, posix.normalize(body.path)]);
+        if (writes.has(key)) throw fail(423);
+        writes.add(key);
+        lock = key;
+      } else if ('content' in body || 'version' in body) throw fail(400);
       if (expired) return;
       ssh = connect(targets.get(body.targetId));
       const sftp = await new Promise((resolve, reject) => {
@@ -108,10 +148,10 @@ export function createFilesHandler({ secret, targets, connect }) {
         ssh.once('close', () => reject(fail(503)));
         ssh.once('ready', () => ssh.sftp((error, client) => error ? reject(error) : resolve(client)));
       });
-      const result = body.operation === 'list' ? await listFiles(sftp, body.path) : await readText(sftp, body.path);
+      const result = body.operation === 'list' ? await listFiles(sftp, body.path) : body.operation === 'read' ? await readText(sftp, body.path) : await writeText(sftp, body.path, body.content, body.version);
       reply(res, 200, result);
     } catch (error) {
       reply(res, error.status || (error.code === 2 ? 404 : error.code === 3 ? 403 : 503), { message: 'Remote file operation failed' });
-    } finally { clearTimeout(timer); ssh?.destroy(); active--; }
+    } finally { clearTimeout(timer); ssh?.destroy(); if (lock) writes.delete(lock); active--; }
   };
 }
