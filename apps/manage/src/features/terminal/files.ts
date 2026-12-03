@@ -8,7 +8,7 @@ type FileOperation = 'list' | 'read' | 'write';
 
 function validPath(path: unknown): path is string {
   return typeof path === 'string' && path.length > 0 && path.length <= 2048 &&
-    path.startsWith('/') && !path.includes('\\0') && !/[\\x00-\\x1f]/.test(path) &&
+    path.startsWith('/') && !path.includes('\0') && !/[\x00-\x1f]/.test(path) &&
     !path.split('/').some(segment => segment === '..' || segment === '.');
 }
 
