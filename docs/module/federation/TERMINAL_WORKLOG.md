@@ -59,3 +59,9 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 
 - 4ce0329: 14 native node:test cases with in-memory SFTP fixtures, including path/auth rejection, UTF-8/BOM, size limits, atomic writes, stale/external version conflict, temporary cleanup, directory filtering/limits, HTTP allowlist and concurrent write rejection.
 - f2375e2: npm test in apps/manage-terminal-gateway. No dependencies added. Tests authored but not executed; actual ssh2 host-key rejection, ticket replay, real SFTP permissions and live gateway cutover still require integration validation. No Python changes.
+
+## 2026-12-03 — 02.5 operational inventory
+
+- User confirmed gateway npm test passed on VM (14 unit cases; raw output not independently inspected).
+- Legacy installer documents photointel-ssh.service, /etc/photointel-ssh.env and loopback 8789. Actual deployment still unknown.
+- 046221c: read-only inventory script, no credentials printed. Proposed candidate port 8791, subject to availability; keep existing tunnel and service unchanged until real SSH/SFTP and negative tests pass. No Python changes.
