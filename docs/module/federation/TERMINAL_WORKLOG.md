@@ -49,3 +49,8 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 - f0941c7: files.mjs authenticated bounded JSON handler, allowlist, absolute path validation, separate concurrency cap of three, timeout, bounded directory enumeration, regular-file UTF-8 reads and SHA-256 versions. Symlinks/special entries omitted from listings; lstat/open race remains to review.
 - 38f6599: wire POST /files to pinned ssh2 connection. Write explicitly unavailable (503); do not cut over legacy gateway yet. No new dependencies or Python changes.
 - Tests and live SSH validation pending; next implement conditional atomic write and negative tests. Do not claim strict compare-and-swap against external writers: SFTP rename alone cannot guarantee it.
+
+## 2026-12-03 — 02.3 conditional SFTP write
+
+- 5e2e713: enable write operation with SHA-256 version checks before and immediately before replacement, exclusive same-directory temporary file, chunked writes, ordinary permission bits, OpenSSH atomic rename extension, best-effort cleanup and per-target/path in-process write lock (423).
+- No non-atomic fallback. External writers and path aliases can still race; this is optimistic conflict detection, not strict CAS. Ownership/ACL/xattrs are not preserved; timeout or disconnect may leave a temporary file or uncertain outcome. No automatic retries. Verify ssh2 API compatibility and real server behavior before cutover. No Python changes. Next: unit and integration security tests.
