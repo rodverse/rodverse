@@ -106,11 +106,10 @@ export function issueCategory(item: ErrorItem): IssueCategory {
 }
 
 export function issueFamilyKey(item: ErrorItem): string {
-  const category = issueCategory(item);
   const message = normalizeDynamicTokens(item.message);
   const request = requestSignature(item);
   const frame = firstUsefulFrame(item.stack);
-  return [category, message, request || frame].join('|');
+  return [message, request || frame].join('|');
 }
 
 function unique(values: Iterable<string>): string[] {

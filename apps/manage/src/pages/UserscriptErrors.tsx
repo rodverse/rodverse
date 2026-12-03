@@ -58,10 +58,10 @@ function formatDate(value: string) {
       }).format(date);
 }
 
-function formatRelative(value: string) {
+function formatRelative(value: string, now: number) {
   const time = new Date(value).getTime();
   if (!Number.isFinite(time)) return value;
-  const delta = Math.max(0, Date.now() - time);
+  const delta = Math.max(0, now - time);
   if (delta < 60_000) return 'agora';
   if (delta < 3_600_000) return `${Math.floor(delta / 60_000)} min`;
   if (delta < 86_400_000) return `${Math.floor(delta / 3_600_000)} h`;
@@ -176,7 +176,15 @@ function Evidence({
   );
 }
 
-function Occurrence({ occurrence, index }: { occurrence: ErrorOccurrence; index: number }) {
+function Occurrence({
+  occurrence,
+  index,
+  now,
+}: {
+  occurrence: ErrorOccurrence;
+  index: number;
+  now: number;
+}) {
   return (
     <details className="group rounded-lg border border-carbon-800 bg-carbon-950/50" open={index === 0}>
       <summary className="flex cursor-pointer list-none items-start gap-3 p-3">
@@ -199,7 +207,7 @@ function Occurrence({ occurrence, index }: { occurrence: ErrorOccurrence; index:
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-[10px] text-carbon-400">{formatRelative(occurrence.occurredAt)}</p>
+          <p className="text-[10px] text-carbon-400">{formatRelative(occurrence.occurredAt, now)}</p>
           <p className="mt-1 text-[9px] text-carbon-600">sample #{occurrence.id}</p>
         </div>
         <ChevronDown
@@ -227,7 +235,7 @@ function Occurrence({ occurrence, index }: { occurrence: ErrorOccurrence; index:
   );
 }
 
-function IssueDetails({ family }: { family: IssueFamily }) {
+function IssueDetails({ family, now }: { family: IssueFamily; now: number }) {
   const latest = family.occurrences[0] ?? family.primary;
   return (
     <div className="space-y-5 border-t border-carbon-800 bg-carbon-950/45 p-4 sm:p-5">
@@ -337,7 +345,7 @@ function IssueDetails({ family }: { family: IssueFamily }) {
         {family.occurrences.length > 0 ? (
           <div className="space-y-2">
             {family.occurrences.map((occurrence, index) => (
-              <Occurrence key={occurrence.id} occurrence={occurrence} index={index} />
+              <Occurrence key={occurrence.id} occurrence={occurrence} index={index} now={now} />
             ))}
           </div>
         ) : (
@@ -371,15 +379,17 @@ export function UserscriptErrors() {
     refetchInterval: 10_000,
   });
 
-  const items = query.data?.items ?? [];
+  const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
   const families = useMemo(() => groupErrorFamilies(items), [items]);
+  const snapshotNow = query.dataUpdatedAt;
   const ownerScripts = useMemo(
     () => [...new Set(families.flatMap((family) => family.ownerScripts))].sort(),
     [families],
   );
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const cutoff = WINDOW_MS[windowName] === Infinity ? -Infinity : Date.now() - WINDOW_MS[windowName];
+    const cutoff =
+      WINDOW_MS[windowName] === Infinity ? -Infinity : snapshotNow - WINDOW_MS[windowName];
     const next = families.filter((family) => {
       const searchable = [
         family.title,
@@ -402,11 +412,11 @@ export function UserscriptErrors() {
       if (sort === 'first') return b.firstSeen.localeCompare(a.firstSeen);
       return b.lastSeen.localeCompare(a.lastSeen);
     });
-  }, [families, search, category, script, windowName, sort]);
+  }, [families, search, category, script, windowName, sort, snapshotNow]);
 
   const totalReports = families.reduce((sum, family) => sum + family.totalCount, 0);
   const activeNow = families.filter(
-    (family) => Date.now() - new Date(family.lastSeen).getTime() <= 15 * 60_000,
+    (family) => snapshotNow - new Date(family.lastSeen).getTime() <= 15 * 60_000,
   ).length;
   const affectedScripts = new Set(
     families.flatMap((family) => family.ownerScripts.filter((value) => value !== 'multiple')),
@@ -541,7 +551,7 @@ export function UserscriptErrors() {
             const expanded = open.has(family.id);
             const meta = CATEGORY[family.category];
             const CategoryIcon = meta.icon;
-            const recent = Date.now() - new Date(family.lastSeen).getTime() <= 15 * 60_000;
+            const recent = snapshotNow - new Date(family.lastSeen).getTime() <= 15 * 60_000;
             return (
               <Card key={family.id} className="overflow-hidden p-0">
                 <button
@@ -589,7 +599,7 @@ export function UserscriptErrors() {
                       <p className="text-lg font-semibold tabular-nums text-carbon-200">{family.totalCount}×</p>
                       <p className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-carbon-500">
                         <Clock3 size={10} />
-                        {formatRelative(family.lastSeen)}
+                        {formatRelative(family.lastSeen, snapshotNow)}
                       </p>
                       <ChevronDown
                         size={16}
@@ -598,7 +608,7 @@ export function UserscriptErrors() {
                     </div>
                   </div>
                 </button>
-                {expanded && <IssueDetails family={family} />}
+                {expanded && <IssueDetails family={family} now={snapshotNow} />}
               </Card>
             );
           })}
