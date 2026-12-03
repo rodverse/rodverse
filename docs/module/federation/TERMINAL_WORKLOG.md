@@ -29,3 +29,10 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 - 090b375: explicit input rejection on unavailable/congested sockets, UTF-8 byte budget, send failure notice, connection status callback. No replay.
 - d126fc3: real connection status in header; keep terminal mounted across editor tabs. Switching targets still closes SSH. Hidden terminal resize behavior requires device validation.
 - Publication fallback: GitHub contents API, sequential commits because Orb publication and atomic tree retrieval failed. No Python changes. Unit tests, build, deployment and Safari validation pending. Next: 01.5–01.6.
+
+## 2026-12-03 — 01.5 transport unit coverage
+
+- a8cdf28: reusable terminalTransport.ts; ASCII Ctrl encoding, UTF-8 frame limits, bounded send, no retry, valid resize only.
+- ab8fad6: seven Vitest cases covering all toolbar bytes, Unicode, disconnected input, single send, congestion, failed send and hidden resize.
+- f3def6f: RemoteTerminal consumes helpers and preserves last valid dimensions.
+- Run from apps/manage: `npx vitest run src/features/terminal/terminalTransport.test.ts`; full validation `npm test` and `npm run build`. Tests authored, not executed here. Component lifecycle and Safari acceptance remain pending. No Python changes. Next: CI/build and gateway inventory.
