@@ -1,0 +1,24 @@
+# Terminal federation — canonical worklog
+
+2026-12-03: direct main commits authorized. No new Python implementation. Consolidate SSH/SFTP on Node.js/ssh2 after deployment inventory, security and parity tests; retain legacy Python until safe cutover.
+
+## Roadmap
+
+- [x] 00 Targeted static audit (runtime unverified).
+- [ ] 01 Fix terminal escape bytes, input loss, connection status and mount lifecycle; unit tests.
+- [ ] 02 Identify deployed gateway; validate host pin rejection, tickets, ready/resize/exit, SFTP parity and rollback; retire Python only after verification.
+- [ ] 03 Extract terminal UI/core into Shell; versioned transport contract; compare Ghostty and xterm on Safari.
+- [ ] 04 Federate via existing registry, immutable manifests and scoped CSS.
+- [ ] 05 Mobile keyboard, sticky modifiers, gestures, profiles and ZLE integration.
+- [ ] 06 Persistent sessions and authenticated reattach; never replay input automatically.
+- [ ] 07 Sandbox isolated adapter.
+- [ ] 08 Shell documentation playground.
+- [ ] 09 Remove duplicates after acceptance.
+
+Shell owns UI/keymaps; Rodverse owns SSH/SFTP authorization; Orb retains controlled automation; Sandbox owns isolated runtime. Record paths, commits, tests, deployment evidence, blockers and next steps per increment. Never log secrets or terminal payloads.
+
+## Baseline
+
+RemoteTerminal has double-escaped control bytes and silent input rejection; TerminalPage has hardcoded status and unmounts terminal on editor switch. Python gateway lacks ready frame and host pinning requires negative test. No runtime validation yet.
+
+Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMINAL_WORKLOG.md), [Orb](https://github.com/rodkisten/orb/blob/main/docs/terminal-integration.md), [RodSandbox](https://github.com/rodkisten/rodsandbox/blob/main/docs/terminal-integration.md).
