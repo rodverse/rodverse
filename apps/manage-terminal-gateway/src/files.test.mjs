@@ -151,3 +151,18 @@ test('concurrent same-path writes return 423 and release lock', async () => {
   await first;
   assert.equal(a.status, 200);
 });
+
+
+test('directory enumeration treats SSH_FX_EOF as success and closes handle', async () => {
+  let reads = 0;
+  let closed = false;
+  const sftp = {
+    opendir: (_path, cb) => cb(null, 'handle'),
+    readdir: (_handle, cb) => ++reads === 1
+      ? cb(null, [{ filename: 'fixture.txt', attrs: attrs(1) }])
+      : cb(Object.assign(new Error('EOF'), { code: 1 })),
+    close: (_handle, cb) => { closed = true; cb(null); },
+  };
+  assert.deepEqual(await listFiles(sftp, '/fixture'), { entries: [{ name: 'fixture.txt', kind: 'file' }] });
+  assert.equal(closed, true);
+});
