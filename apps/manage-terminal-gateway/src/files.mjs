@@ -8,7 +8,12 @@ const MAX_LIST = 1000;
 const MAX_LIST_BYTES = 256 * 1024;
 const fail = (status) => Object.assign(new Error('File operation rejected'), { status });
 const call = (sftp, method, ...args) => new Promise((resolve, reject) => {
-  sftp[method](...args, (error, result) => error ? reject(error) : resolve(result));
+  sftp[method](...args, (error, result) => {
+    // SSH_FX_EOF is normal termination of a directory enumeration.
+    if (method === 'readdir' && error?.code === 1) return resolve(false);
+    if (error) return reject(Object.assign(error, { sftpMethod: method }));
+    resolve(result);
+  });
 });
 const reply = (res, status, value) => {
   if (res.destroyed || res.writableEnded) return;
@@ -126,6 +131,7 @@ export function createFilesHandler({ secret, targets, connect }) {
     let ssh;
     let lock;
     let expired = false;
+    let stage = 'request';
     const timer = setTimeout(() => { expired = true; ssh?.destroy(); reply(res, 503, { message: 'Timeout' }); req.destroy(); }, 14000);
     try {
       const body = await readBody(req);
@@ -142,16 +148,23 @@ export function createFilesHandler({ secret, targets, connect }) {
         lock = key;
       } else if ('content' in body || 'version' in body) throw fail(400);
       if (expired) return;
+      stage = 'ssh-connect';
       ssh = connect(targets.get(body.targetId));
       const sftp = await new Promise((resolve, reject) => {
         ssh.once('error', reject);
         ssh.once('close', () => reject(fail(503)));
-        ssh.once('ready', () => ssh.sftp((error, client) => error ? reject(error) : resolve(client)));
+        ssh.once('ready', () => {
+          stage = 'sftp-subsystem';
+          ssh.sftp((error, client) => error ? reject(error) : resolve(client));
+        });
       });
+      stage = body.operation;
       const result = body.operation === 'list' ? await listFiles(sftp, body.path) : body.operation === 'read' ? await readText(sftp, body.path) : await writeText(sftp, body.path, body.content, body.version);
       reply(res, 200, result);
     } catch (error) {
-      reply(res, error.status || (error.code === 2 ? 404 : error.code === 3 ? 403 : 503), { message: 'Remote file operation failed' });
+      const status = error.status || (error.code === 2 ? 404 : error.code === 3 ? 403 : 503);
+      if (status >= 500) console.warn(JSON.stringify({ event: 'sftp.failure', stage, method: error.sftpMethod, code: typeof error.code === 'number' ? error.code : undefined, errorType: error instanceof TypeError ? 'TypeError' : 'Error', status }));
+      reply(res, status, { message: 'Remote file operation failed' });
     } finally { clearTimeout(timer); ssh?.destroy(); if (lock) writes.delete(lock); active--; }
   };
 }
