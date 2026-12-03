@@ -119,9 +119,9 @@ export function RemoteTerminal({ targetId }: { targetId: string }) {
           className={'min-h-11 rounded-lg border px-3 text-sm disabled:opacity-40 ' +
             (ctrl ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')}
           onClick={() => { setCtrl(value => !value); focus(); }}>Ctrl</button>
-        {([['Esc', '\\x1b'], ['Tab', '\\t'], ['Ctrl+C', '\\x03'], ['Ctrl+D', '\\x04'],
-          ['←', '\\x1b[D'], ['↑', '\\x1b[A'], ['↓', '\\x1b[B'], ['→', '\\x1b[C'],
-          ['Home', '\\x1b[H'], ['End', '\\x1b[F'], ['PgUp', '\\x1b[5~'], ['PgDn', '\\x1b[6~']] as const).map(([label, sequence]) =>
+        {([['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl+C', '\x03'], ['Ctrl+D', '\x04'],
+          ['←', '\x1b[D'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['→', '\x1b[C'],
+          ['Home', '\x1b[H'], ['End', '\x1b[F'], ['PgUp', '\x1b[5~'], ['PgDn', '\x1b[6~']] as const).map(([label, sequence]) =>
           <button type="button" key={label} className="min-h-11 rounded-lg border border-carbon-700 px-3 text-sm disabled:opacity-40"
             disabled={status !== 'connected'} onClick={() => { send({ type: 'stdin', data: sequence }); setCtrl(false); focus(); }}>{label}</button>)}
       </div>
