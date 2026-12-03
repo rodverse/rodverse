@@ -3,11 +3,11 @@ import { Terminal, useTerminal } from '@wterm/react';
 import { GhosttyCore } from '@wterm/ghostty';
 import '@wterm/react/css';
 
-type Status = 'idle' | 'connecting' | 'connected' | 'closed' | 'error';
+export type Status = 'idle' | 'connecting' | 'connected' | 'closed' | 'error';
 type Frame = { type: 'ready' } | { type: 'stdout'; data: string } | { type: 'error'; message: string } | { type: 'exit'; code: number | null } | { type: 'pong' };
 
 /** Single-use, short-lived session. No automatic input replay or reconnect. */
-export function RemoteTerminal({ targetId }: { targetId: string }) {
+export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string; onStatusChange?: (status: Status) => void }) {
   const { ref, write, focus } = useTerminal();
   const [core, setCore] = useState<GhosttyCore | null>(null);
   const pending = useRef(false);
@@ -26,11 +26,21 @@ export function RemoteTerminal({ targetId }: { targetId: string }) {
   }, []);
   const socket = useRef<WebSocket | null>(null);
   const [status, setStatus] = useState<Status>('idle');
+  useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
   const send = useCallback((frame: { type: string; [key: string]: unknown }) => {
     const ws = socket.current;
-    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 65536 &&
-        (frame.type === 'resize' || status === 'connected'))
-      ws.send(JSON.stringify(frame));
+    if (ws?.readyState !== WebSocket.OPEN || (frame.type !== 'resize' && status !== 'connected')) {
+      if (frame.type === 'stdin') setNotice('Entrada não enviada: sessão indisponível.');
+      return;
+    }
+    const payload = JSON.stringify(frame);
+    if (ws.bufferedAmount + new TextEncoder().encode(payload).byteLength > 65536) {
+      setNotice(frame.type === 'stdin' ? 'Entrada não enviada: conexão congestionada.' : 'Redimensionamento não enviado: conexão congestionada.');
+      return;
+    }
+    try { ws.send(payload); } catch {
+      setNotice('Falha no envio. Nenhuma entrada será reenviada automaticamente.');
+    }
   }, [status]);
   const disconnect = useCallback(() => {
     generation.current++;
@@ -97,7 +107,7 @@ export function RemoteTerminal({ targetId }: { targetId: string }) {
   return (
     <div className="flex h-full min-h-[380px] flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-carbon-800 px-3 py-2 text-xs text-carbon-400">
-        <span role="status">{status === 'connected' ? 'Conectado' : status === 'connecting' ? 'Conectando…' : 'Desconectado'}</span>
+        <span role="status">{status === 'connected' ? 'Conectado' : status === 'connecting' ? 'Conectando…' : status === 'error' ? 'Erro de conexão' : 'Desconectado'}</span>
         <button type="button" onClick={() => void connect()} disabled={status === 'connecting' || status === 'connected'} className="rounded-lg border border-carbon-700 px-3 py-2 disabled:opacity-40">Conectar</button>
         <button type="button" onClick={disconnect} disabled={status !== 'connected' && status !== 'connecting'} className="rounded-lg border border-carbon-700 px-3 py-2 disabled:opacity-40">Desconectar</button>
         <button type="button" onClick={() => focus()} className="rounded-lg border border-carbon-700 px-3 py-2">Teclado</button>
@@ -105,7 +115,6 @@ export function RemoteTerminal({ targetId }: { targetId: string }) {
       {notice && <p role="alert" className="px-3 py-2 text-xs text-amber-400">{notice}</p>}
       {core ? <Terminal core={core} ref={ref} className="min-h-[320px] flex-1 overflow-hidden p-2" autoResize
         onData={data => {
-          if (status !== 'connected') return;
           if (ctrl) {
             const key = data.length === 1 ? data.toUpperCase().charCodeAt(0) : 0;
             send({ type: 'stdin', data: key >= 64 && key <= 95 ? String.fromCharCode(key - 64) : data });
