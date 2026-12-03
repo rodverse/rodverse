@@ -59,6 +59,23 @@ async function ensureTable(db: D1Binding): Promise<void> {
     count INTEGER NOT NULL DEFAULT 1, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL
   )`).run();
   await db.prepare('CREATE INDEX IF NOT EXISTS idx_userscript_errors_last_seen ON userscript_errors(repository, last_seen DESC)').run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS userscript_error_occurrences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL,
+    repository TEXT NOT NULL,
+    script TEXT NOT NULL,
+    source TEXT NOT NULL,
+    message TEXT NOT NULL DEFAULT '',
+    stack TEXT NOT NULL DEFAULT '',
+    page_url TEXT NOT NULL DEFAULT '',
+    request_json TEXT,
+    response_json TEXT,
+    scripts_json TEXT,
+    reported_count INTEGER NOT NULL DEFAULT 1,
+    occurred_at TEXT NOT NULL
+  )`).run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_userscript_error_occurrences_repository_time ON userscript_error_occurrences(repository, occurred_at DESC)').run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_userscript_error_occurrences_fingerprint_time ON userscript_error_occurrences(fingerprint, occurred_at DESC)').run();
 }
 
 /** Public, anonymous ingest endpoint. It accepts bounded diagnostics only; reads remain Access protected. */
@@ -137,12 +154,34 @@ export async function ingestUserscriptError(request: Request, env: Env): Promise
     ON CONFLICT(fingerprint) DO UPDATE SET
       message=excluded.message, stack=excluded.stack, page_url=excluded.page_url,
       request_json=excluded.request_json, response_json=excluded.response_json, scripts_json=excluded.scripts_json,
-      count=MAX(userscript_errors.count, excluded.count), last_seen=excluded.last_seen`)
+      count=MAX(userscript_errors.count, excluded.count),
+      first_seen=MIN(userscript_errors.first_seen, excluded.first_seen),
+      last_seen=MAX(userscript_errors.last_seen, excluded.last_seen)`)
     .bind(fingerprint, REPOSITORY, script, source, message, text(payload.stack), text(payload.url, 2_000),
       jsonPart(payload.request), jsonPart(payload.response), jsonPart(payload.scripts),
       Math.max(1, Math.min(1_000_000, Number(payload.count) || 1)), firstSeen, lastSeen).run();
+  await env.DEPLOY_DB.prepare(`INSERT INTO userscript_error_occurrences
+    (fingerprint, repository, script, source, message, stack, page_url, request_json, response_json, scripts_json, reported_count, occurred_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(
+      fingerprint,
+      REPOSITORY,
+      script,
+      source,
+      message,
+      text(payload.stack),
+      text(payload.url, 2_000),
+      jsonPart(payload.request),
+      jsonPart(payload.response),
+      jsonPart(payload.scripts),
+      Math.max(1, Math.min(1_000_000, Number(payload.count) || 1)),
+      lastSeen,
+    ).run();
   await env.DEPLOY_DB.prepare(`DELETE FROM userscript_errors WHERE fingerprint IN (
     SELECT fingerprint FROM userscript_errors WHERE repository = ? ORDER BY last_seen DESC LIMIT -1 OFFSET 2000
+  )`).bind(REPOSITORY).run();
+  await env.DEPLOY_DB.prepare(`DELETE FROM userscript_error_occurrences WHERE id IN (
+    SELECT id FROM userscript_error_occurrences WHERE repository = ? ORDER BY occurred_at DESC LIMIT -1 OFFSET 12000
   )`).bind(REPOSITORY).run();
   return new Response(JSON.stringify({ ok: true }), { status: 202, headers: {
     'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store',
@@ -157,6 +196,31 @@ type ErrorRow = {
   count: number; first_seen: string; last_seen: string;
 };
 
+type ErrorOccurrenceRow = {
+  id: number;
+  fingerprint: string;
+  repository: string;
+  script: string;
+  source: string;
+  message: string;
+  stack: string;
+  page_url: string;
+  request_json: string | null;
+  response_json: string | null;
+  scripts_json: string | null;
+  reported_count: number;
+  occurred_at: string;
+};
+
+function storedJson(value: string | null): unknown {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
 export async function userscriptErrorsRoute(request: Request, env: Env, _identity: Identity): Promise<Response | null> {
   void _identity; // Authentication is enforced by the caller.
   const url = new URL(request.url);
@@ -166,13 +230,37 @@ export async function userscriptErrorsRoute(request: Request, env: Env, _identit
   if (repository !== REPOSITORY) throw new ApiError(403, 'PROJECT_SCOPE', 'Logs disponíveis somente para userscripts');
   if (!env.DEPLOY_DB) throw new ApiError(503, 'D1_MISSING', 'Banco DEPLOY_DB não configurado');
   await ensureTable(env.DEPLOY_DB);
-  const result = await env.DEPLOY_DB.prepare(`SELECT * FROM userscript_errors WHERE repository = ? ORDER BY last_seen DESC LIMIT 250`)
-    .bind(REPOSITORY).all<ErrorRow>();
+  const [result, occurrenceResult] = await Promise.all([
+    env.DEPLOY_DB.prepare(`SELECT * FROM userscript_errors WHERE repository = ? ORDER BY last_seen DESC LIMIT 250`)
+      .bind(REPOSITORY).all<ErrorRow>(),
+    env.DEPLOY_DB.prepare(`SELECT * FROM userscript_error_occurrences WHERE repository = ? ORDER BY occurred_at DESC LIMIT 1500`)
+      .bind(REPOSITORY).all<ErrorOccurrenceRow>(),
+  ]);
+  const occurrencesByFingerprint = new Map<string, ErrorOccurrenceRow[]>();
+  for (const occurrence of occurrenceResult.results) {
+    const current = occurrencesByFingerprint.get(occurrence.fingerprint) ?? [];
+    if (current.length < 20) current.push(occurrence);
+    occurrencesByFingerprint.set(occurrence.fingerprint, current);
+  }
   return json({ repository: REPOSITORY, items: result.results.map(row => ({
     fingerprint: row.fingerprint, script: row.script, source: row.source, message: row.message,
-    stack: row.stack, url: row.page_url, request: row.request_json ? JSON.parse(row.request_json) : null,
-    response: row.response_json ? JSON.parse(row.response_json) : null,
-    scripts: row.scripts_json ? JSON.parse(row.scripts_json) : [], count: row.count,
+    stack: row.stack, url: row.page_url, request: storedJson(row.request_json),
+    response: storedJson(row.response_json),
+    scripts: storedJson(row.scripts_json) ?? [], count: row.count,
     firstSeen: row.first_seen, lastSeen: row.last_seen,
+    occurrences: (occurrencesByFingerprint.get(row.fingerprint) ?? []).map(occurrence => ({
+      id: occurrence.id,
+      fingerprint: occurrence.fingerprint,
+      script: occurrence.script,
+      source: occurrence.source,
+      message: occurrence.message,
+      stack: occurrence.stack,
+      url: occurrence.page_url,
+      request: storedJson(occurrence.request_json),
+      response: storedJson(occurrence.response_json),
+      scripts: storedJson(occurrence.scripts_json) ?? [],
+      reportedCount: occurrence.reported_count,
+      occurredAt: occurrence.occurred_at,
+    })),
   })) });
 }
