@@ -1,0 +1,24 @@
+[Unit]
+Description=Rod terminal Node SSH gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rod-terminal
+Group=rod-terminal
+WorkingDirectory=/opt/rod-terminal-node
+EnvironmentFile=/etc/rod-terminal-node/gateway.env
+ExecStart=@NODE_BIN@ /opt/rod-terminal-node/src/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
