@@ -45,7 +45,14 @@ function decodeTicket(ticket) {
   usedTickets.set(value.jti, value.exp);
   return value;
 }
-const server = createServer((req, res) => { res.writeHead(404); res.end(); });
+const server = createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ status: 'ok', gateway: 'node-ssh2' }));
+    return;
+  }
+  res.writeHead(404); res.end();
+});
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES + 256, perMessageDeflate: false });
 server.on('upgrade', (request, socket, head) => {
   const receivedSecret = request.headers['x-terminal-gateway-secret'];
@@ -101,7 +108,8 @@ wss.on('connection', (ws, claims) => {
     if (!frame || typeof frame !== 'object' || Array.isArray(frame)) return ws.close(1002);
     if (frame.type === 'stdin' && Object.keys(frame).length === 2 &&
         typeof frame.data === 'string' && Buffer.byteLength(frame.data) <= MAX_FRAME_BYTES) {
-      if (stream) stream.write(frame.data);
+      if (!stream) { send({ type: 'error', code: 'NOT_READY', message: 'Shell ainda não está pronto' }); return; }
+      if (!stream.write(frame.data)) { ws.close(1013, 'SSH backpressure'); }
     } else if (frame.type === 'resize' && Object.keys(frame).length === 3 &&
       Number.isInteger(frame.cols) && frame.cols >= 20 && frame.cols <= 500 &&
       Number.isInteger(frame.rows) && frame.rows >= 5 && frame.rows <= 200) {
@@ -125,7 +133,7 @@ wss.on('connection', (ws, claims) => {
       channel.stderr.on('data', data => {
         lastActivity = Date.now();
         const output = stderrDecoder.write(data);
-        if (output) send({ type: 'stdout', data: output });
+        if (output) sendOutput(output);
       });
       channel.on('close', code => {
         const trailing = stdoutDecoder.end() + stderrDecoder.end();
