@@ -36,3 +36,10 @@ Companion logs: [Shell](https://github.com/rodkisten/shell/blob/main/docs/TERMIN
 - ab8fad6: seven Vitest cases covering all toolbar bytes, Unicode, disconnected input, single send, congestion, failed send and hidden resize.
 - f3def6f: RemoteTerminal consumes helpers and preserves last valid dimensions.
 - Run from apps/manage: `npx vitest run src/features/terminal/terminalTransport.test.ts`; full validation `npm test` and `npm run build`. Tests authored, not executed here. Component lifecycle and Safari acceptance remain pending. No Python changes. Next: CI/build and gateway inventory.
+
+## 2026-12-03 — 02.1 Node gateway inventory and hardening
+
+- Node gateway has SSH/PTY, ticket replay protection and host pinning but no /files endpoint. Manage expects list/read/write via authenticated HTTPS bridge. Do not cut over until SFTP parity and deployment inventory are verified.
+- ad6d46a: correct double-escaped path control-character validation in Manage.
+- dddfe89: minimal loopback health endpoint, bounded stderr output, explicit not-ready input error and close on SSH stream backpressure (no replay; accepted buffered input may have uncertain delivery).
+- Host Agent rodverse checkout probe returned HTTP 400; live gateway identity and test execution remain unverified. Next: Node SFTP contract and negative security tests. No Python changes.
