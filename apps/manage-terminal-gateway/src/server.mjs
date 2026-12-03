@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import { Client } from 'ssh2';
 import { WebSocketServer } from 'ws';
+import { createFilesHandler } from './files.mjs';
 
 const secret = process.env.MANAGE_TERMINAL_GATEWAY_SECRET || '';
 const configPath = process.env.MANAGE_TERMINAL_VMS_FILE || '';
@@ -45,7 +46,22 @@ function decodeTicket(ticket) {
   usedTickets.set(value.jti, value.exp);
   return value;
 }
+function connectPinned(vm) {
+  const ssh = new Client();
+  const expected = vm.hostKeySha256.replace(/^SHA256:/, '').replace(/=+$/, '');
+  ssh.connect({
+    host: vm.host, port: vm.port, username: vm.username, privateKey,
+    readyTimeout: 12000, keepaliveInterval: 15000,
+    hostVerifier: key => createHash('sha256').update(key).digest('base64').replace(/=+$/, '') === expected,
+  });
+  return ssh;
+}
+const filesHandler = createFilesHandler({ secret, targets: byId, connect: connectPinned });
 const server = createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/files') {
+    void filesHandler(req, res);
+    return;
+  }
   if (req.method === 'GET' && req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ status: 'ok', gateway: 'node-ssh2' }));
