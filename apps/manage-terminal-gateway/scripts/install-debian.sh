@@ -7,11 +7,12 @@ SRC="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 APP=/opt/rod-terminal-node
 CONF=/etc/rod-terminal-node
 USER_NAME=rod-terminal
-NODE_BIN="$(command -v node)"
-NPM_BIN="$(command -v npm)"
+NODE_BIN=/opt/node24/bin/node
+NPM_BIN=/opt/node24/bin/npm
+[[ -x "$NODE_BIN" && -x "$NPM_BIN" ]] || { echo 'Instale Node 24 e npm em /opt/node24 primeiro.' >&2; exit 1; }
 
-# Exige Node 24 ou superior e um runtime acessível ao usuário dedicado.
-"$NODE_BIN" -e 'if (+process.versions.node.split(".")[0] < 24) process.exit(1)'
+# Exige Node 24 e um runtime acessível ao usuário dedicado.
+"$NODE_BIN" -e 'if (+process.versions.node.split(".")[0] !== 24) process.exit(1)'
 case "$NODE_BIN" in /home/*) echo 'Use Node instalado em caminho de sistema, fora de /home.' >&2; exit 1;; esac
 
 # Não substitui uma instalação ativa sem uma estratégia explícita de atualização.
