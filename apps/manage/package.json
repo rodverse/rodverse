@@ -9,7 +9,7 @@
     "typecheck": "node scripts/typecheck-all.mjs",
     "lint": "eslint src vite.config.ts",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run src && npm run test:pwa",
+    "test": "vitest run src && npm run test:pwa && npm run test:terminal",
     "format": "npm --prefix ../.. run format:manage",
     "format:check": "npm --prefix ../.. run format:check:manage",
     "postbuild": "node scripts/inject-precache.mjs",
@@ -17,7 +17,8 @@
     "tsc7": "node node_modules/@typescript/native/bin/tsc",
     "generate:api": "openapi-ts",
     "prebuild": "npm run generate:api",
-    "pretypecheck": "npm run generate:api"
+    "pretypecheck": "npm run generate:api",
+    "test:terminal": "node --experimental-transform-types --test scripts/terminal-gateway.test.mjs"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.2",
