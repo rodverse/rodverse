@@ -40,3 +40,11 @@ GCP_BILLING_TABLE=photointel.billing.gcp_billing_export_v1_ACCOUNT_ID
 # XRELAY_NOTIFICATION_URL=https://xrelay.migos.club/YOUR_NOTIFICATION_ENDPOINT
 # XRELAY_NOTIFICATION_TOKEN=RELAY_BEARER_TOKEN
 # XRELAY_CHAT_ID=OPTIONAL_DESTINATION_ID
+
+# Terminal: all five values must be configured together in a trusted deployment.
+# Set the production origin only after Access, tunnel and DNS gates are verified.
+# MANAGE_TERMINAL_GATEWAY_URL=https://terminal.migos.club
+# MANAGE_TERMINAL_GATEWAY_SECRET=EXISTING_GATEWAY_HMAC_FROM_VAULT
+# MANAGE_TERMINAL_ACCESS_CLIENT_ID=DEDICATED_SERVICE_TOKEN_ID
+# MANAGE_TERMINAL_ACCESS_CLIENT_SECRET=DEDICATED_SERVICE_TOKEN_SECRET
+# MANAGE_TERMINAL_VMS=[{"id":"kvm4","label":"KVM4","host":"127.0.0.1","port":22,"username":"rod","hostKeySha256":"SHA256:REPLACE_WITH_VERIFIED_PIN"}]
