@@ -163,7 +163,7 @@ async function handleApp(
   }
 
   // Upgrade responses must retain their WebSocket handle, never wrap a 101 Response.
-  const terminalSocket = await terminalWebsocketRoute(request, env);
+  const terminalSocket = await terminalWebsocketRoute(request, env, identity);
   if (terminalSocket) return terminalSocket;
 
   // Dispatch live API operations
