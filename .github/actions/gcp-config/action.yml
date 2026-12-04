@@ -97,7 +97,7 @@ runs:
           echo
           echo "<details><summary>🔎 Runtime key names (no values)</summary>"
           echo
-          jq -r '.runtimeKeys[] | "- \`" + . + "\`"' "$RUNNER_TEMP/photointel-env-diagnostic.json"
+          jq -r '.runtimeKeys[] | "- `" + . + "`"' "$RUNNER_TEMP/photointel-env-diagnostic.json"
           echo
           echo "</details>"
           if jq -e '.terminalError != ""' "$RUNNER_TEMP/photointel-env-diagnostic.json" >/dev/null; then
