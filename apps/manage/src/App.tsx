@@ -562,7 +562,8 @@ export default function App() {
               tab !== 'workflows' &&
               tab !== 'projects' &&
               tab !== 'errors' &&
-              tab !== 'modules' ? (
+              tab !== 'modules' &&
+              tab !== 'terminal' ? (
               <Card className="space-y-3 border-amber-500/30 p-5" role="status">
                 <h2 className="font-semibold text-carbon-100">
                   Integração específica deste projeto ainda indisponível
@@ -572,7 +573,7 @@ export default function App() {
                   PhotoIntel e foi bloqueada para não mostrar ou alterar dados de outro repositório.
                 </p>
                 <p className="text-xs text-carbon-500">
-                  A conexão de variáveis, deploys, logs e terminal precisa ser implementada por projeto no
+                  A conexão de variáveis, deploys e logs precisa ser implementada por projeto no
                   servidor antes de habilitar operações aqui.
                 </p>
               </Card>
