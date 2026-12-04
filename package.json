@@ -9,7 +9,8 @@
     "format:web": "prettier --write \"apps/web/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\" \"infra/cloudflare/cloud-run-proxy/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\"",
     "format:manage": "prettier --write \"apps/manage/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\"",
     "format:check:web": "prettier --check \"apps/web/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\" \"infra/cloudflare/cloud-run-proxy/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\"",
-    "format:check:manage": "prettier --check \"apps/manage/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\""
+    "format:check:manage": "prettier --check \"apps/manage/**/*.{js,mjs,cjs,jsx,ts,tsx,css,html,json,jsonc}\"",
+    "test:terminal": "npm --prefix apps/manage run test:terminal && npm --prefix apps/manage-terminal-gateway test"
   },
   "devDependencies": {
     "prettier": "3.10.1"
