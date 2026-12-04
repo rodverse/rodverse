@@ -15,6 +15,7 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
   const generation = useRef(0);
   const dimensions = useRef({ cols: 80, rows: 24 });
   const [ctrl, setCtrl] = useState(false);
+  const [alt, setAlt] = useState(false);
   const [notice, setNotice] = useState('');
   useEffect(() => {
     let disposed = false;
@@ -38,6 +39,7 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
     socket.current?.close(1000, 'User disconnect');
     socket.current = null;
     setCtrl(false);
+    setAlt(false);
     setStatus('closed');
     setNotice('Sessão desconectada.');
   }, []);
@@ -106,21 +108,22 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
       {notice && <p role="alert" className="px-3 py-2 text-xs text-amber-400">{notice}</p>}
       {core ? <Terminal core={core} ref={ref} className="min-h-[320px] flex-1 overflow-hidden p-2" autoResize
         onData={data => {
-          if (ctrl) {
-            send({ type: 'stdin', data: encodeCtrl(data) });
-            setCtrl(false);
-          } else send({ type: 'stdin', data });
+          const input = ctrl ? encodeCtrl(data) : data;
+          send({ type: 'stdin', data: alt ? '\x1b' + input : input });
+          setCtrl(false);
+          setAlt(false);
         }}
         onResize={(cols, rows) => { if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 20 || cols > 500 || rows < 5 || rows > 200) return; dimensions.current = { cols, rows }; send({ type: 'resize', cols, rows }); }}
         onError={() => setNotice('Falha ao inicializar WTerm')} /> : <div className="p-4 text-sm text-carbon-400">Carregando Ghostty…</div>}
-      <div className="flex flex-wrap gap-1 border-t border-carbon-800 p-2 sm:hidden">
+      <div className="flex shrink-0 gap-1 overflow-x-auto overscroll-x-contain border-t border-carbon-800 p-2 sm:hidden">
         <button type="button" aria-pressed={ctrl} disabled={status !== 'connected'}
-          className={'min-h-11 rounded-lg border px-3 text-sm disabled:opacity-40 ' +
+          className={'min-h-11 shrink-0 rounded-lg border px-3 text-sm disabled:opacity-40 ' +
             (ctrl ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')}
-          onClick={() => { setCtrl(value => !value); focus(); }}>Ctrl</button>
+          onPointerDown={event => event.preventDefault()} onClick={() => { setCtrl(value => !value); focus(); }}>Ctrl</button>
+        <button type="button" aria-pressed={alt} disabled={status !== 'connected'} className={'min-h-11 shrink-0 rounded-lg border px-3 text-sm disabled:opacity-40 ' + (alt ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')} onPointerDown={event => event.preventDefault()} onClick={() => { setAlt(value => !value); focus(); }}>Alt</button>
         {toolbarKeys.map(([label, sequence]) =>
           <button type="button" key={label} className="min-h-11 rounded-lg border border-carbon-700 px-3 text-sm disabled:opacity-40"
-            disabled={status !== 'connected'} onClick={() => { send({ type: 'stdin', data: sequence }); setCtrl(false); focus(); }}>{label}</button>)}
+            disabled={status !== 'connected'} onPointerDown={event => event.preventDefault()} onClick={() => { send({ type: 'stdin', data: alt ? '\x1b' + sequence : sequence }); setCtrl(false); setAlt(false); focus(); }}>{label}</button>)}
       </div>
     </div>
   );
