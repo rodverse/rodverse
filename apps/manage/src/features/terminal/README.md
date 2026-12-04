@@ -31,3 +31,24 @@ The UI uses WTerm's React DOM renderer and the Ghostty WASM core loaded asynchro
 ## Security hardening
 
 The gateway compares the shared secret in constant time, validates ticket signatures and one-time IDs, and limits session concurrency and idle time. It times out SSH handshakes after 12 seconds. The Worker verifies Cloudflare Access and same-origin WebSocket requests. Never expose the gateway listener publicly or use the example SSH fingerprint as a real pin.
+
+## Node gateway cutover (2026-12-04)
+
+The local Node SSH/SFTP gateway passed health, PTY/resize, replay rejection and SFTP
+smoke checks on kvm4. The public Access-protected route and Worker activation
+are still deployment gates, not completed integrations.
+
+All five terminal bindings must be present. The gateway URL must be an HTTPS
+origin (no credentials, custom port, query, path or fragment). Preflight checks
+configuration, not network reachability. The ticket signer and WebSocket proxy
+both check the VM allowlist; the proxy additionally verifies HMAC, expiry,
+audience and current authenticated email before forwarding. Replay prevention
+remains at the gateway. The file bridge bounds actual streamed bytes, not only
+Content-Length, and projects responses to the public contract. Redirects are
+rejected on all authenticated gateway fetches; never forward browser cookies
+or Access JWTs. Successful 101 responses are passed directly through to preserve
+the WebSocket handle.
+
+Run `npm run test:terminal` from apps/manage with Node 24 for dependency-free
+Worker route unit tests (mock upstream fetch, real TypeScript modules).
+The test suite does not emulate Cloudflare's actual WebSocket upgrade runtime.
