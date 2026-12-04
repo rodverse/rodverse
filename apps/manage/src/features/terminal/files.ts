@@ -1,6 +1,7 @@
 import { ApiError, requireOrigin } from '../../auth';
 import type { Env, Identity } from '../../auth';
 import { vmTargets } from './protocol';
+import { boundedText, gatewayConfig, gatewayFetch } from './gateway';
 
 const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_LIST_BYTES = 256 * 1024;
@@ -24,8 +25,7 @@ export async function terminalFilesRoute(request: Request, env: Env, identity: I
   if (!identity.email) throw new ApiError(403, 'TERMINAL_FILES_AUTH', 'Identidade não autorizada');
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim() !== 'application/json')
     throw new ApiError(415, 'TERMINAL_FILES_TYPE', 'Use application/json');
-  const raw = await request.text();
-  if (raw.length > MAX_TEXT_BYTES * 2) throw new ApiError(413, 'TERMINAL_FILES_LIMIT', 'Requisição muito grande');
+  const raw = await boundedText(request, MAX_TEXT_BYTES * 2, 413, 'TERMINAL_FILES_LIMIT');
   let value: unknown;
   try { value = JSON.parse(raw); } catch { throw new ApiError(400, 'TERMINAL_FILES_JSON', 'JSON inválido'); }
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -40,41 +40,24 @@ export async function terminalFilesRoute(request: Request, env: Env, identity: I
       new TextEncoder().encode(body.content).length > MAX_TEXT_BYTES ||
       typeof body.version !== 'string' || !body.version || body.version.length > 256))
     throw new ApiError(400, 'TERMINAL_FILES_WRITE', 'Conteúdo ou versão inválidos');
-  if (operation !== 'write' && ('content' in body || 'version' in body))
+  const allowed = operation === 'write' ? ['operation', 'targetId', 'path', 'content', 'version'] : ['operation', 'targetId', 'path'];
+  if (Object.keys(body).some(key => !allowed.includes(key)))
     throw new ApiError(400, 'TERMINAL_FILES_BODY', 'Campos extras não permitidos');
-  if (!env.MANAGE_TERMINAL_GATEWAY_URL || !env.MANAGE_TERMINAL_GATEWAY_SECRET ||
-      env.MANAGE_TERMINAL_GATEWAY_SECRET.length < 32)
-    throw new ApiError(503, 'TERMINAL_FILES_GATEWAY', 'Gateway SSH não configurado');
-  let gateway: URL;
-  try { gateway = new URL(env.MANAGE_TERMINAL_GATEWAY_URL); }
-  catch { throw new ApiError(503, 'TERMINAL_FILES_GATEWAY', 'Gateway inválido'); }
-  if (gateway.protocol !== 'https:' || gateway.username || gateway.password || gateway.search || gateway.hash)
-    throw new ApiError(503, 'TERMINAL_FILES_GATEWAY', 'Gateway HTTPS inválido');
-  if (!env.MANAGE_TERMINAL_ACCESS_CLIENT_ID || !env.MANAGE_TERMINAL_ACCESS_CLIENT_SECRET)
-    throw new ApiError(503, 'TERMINAL_FILES_ACCESS', 'Credenciais Cloudflare Access não configuradas');
-  const endpoint = new URL('/files', gateway);
-  const upstream = await fetch(endpoint.toString(), {
+  const config = gatewayConfig(env);
+  const upstream = await gatewayFetch(config, '/files', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Terminal-Gateway-Secret': env.MANAGE_TERMINAL_GATEWAY_SECRET,
-      'CF-Access-Client-Id': env.MANAGE_TERMINAL_ACCESS_CLIENT_ID,
-      'CF-Access-Client-Secret': env.MANAGE_TERMINAL_ACCESS_CLIENT_SECRET,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ operation, targetId: body.targetId, path: body.path,
       subject: identity.email, ...(operation === 'write' ? { content: body.content, version: body.version } : {}) }),
     signal: AbortSignal.timeout(15000),
   });
   if (!upstream.ok) {
+    await upstream.body?.cancel().catch(() => {});
     const status = [400, 403, 404, 409, 413, 423, 503].includes(upstream.status) ? upstream.status : 502;
     throw new ApiError(status, 'TERMINAL_FILES_UPSTREAM',
       status === 409 ? 'Arquivo alterado remotamente. Recarregue antes de salvar.' : 'Operação de arquivo remoto falhou');
   }
-  const length = Number(upstream.headers.get('Content-Length') || 0);
-  if (length > MAX_TEXT_BYTES * 2) throw new ApiError(502, 'TERMINAL_FILES_SIZE', 'Resposta muito grande');
-  const result = await upstream.text();
-  if (result.length > (operation === 'list' ? MAX_LIST_BYTES : MAX_TEXT_BYTES * 2))
-    throw new ApiError(502, 'TERMINAL_FILES_SIZE', 'Resposta muito grande');
+  const result = await boundedText(upstream, operation === 'list' ? MAX_LIST_BYTES : MAX_TEXT_BYTES * 2, 502, 'TERMINAL_FILES_SIZE');
   let parsed: unknown;
   try { parsed = JSON.parse(result); } catch { throw new ApiError(502, 'TERMINAL_FILES_RESPONSE', 'Resposta inválida'); }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
@@ -82,7 +65,8 @@ export async function terminalFilesRoute(request: Request, env: Env, identity: I
   const payload = parsed as Record<string, unknown>;
   if (operation === 'list' && (!Array.isArray(payload.entries) || payload.entries.length > 1000 ||
     !payload.entries.every(entry => entry && typeof entry === 'object' &&
-      typeof entry.name === 'string' && entry.name.length <= 255 &&
+      typeof entry.name === 'string' && entry.name.length > 0 && entry.name.length <= 255 &&
+      !/[\x00-\x1f/]/.test(entry.name) && entry.name !== '.' && entry.name !== '..' &&
       (entry.kind === 'file' || entry.kind === 'directory'))))
     throw new ApiError(502, 'TERMINAL_FILES_RESPONSE', 'Listagem inválida');
   if (operation === 'read' && (typeof payload.content !== 'string' || typeof payload.version !== 'string' ||
@@ -90,6 +74,8 @@ export async function terminalFilesRoute(request: Request, env: Env, identity: I
     throw new ApiError(502, 'TERMINAL_FILES_RESPONSE', 'Arquivo inválido');
   if (operation === 'write' && (typeof payload.version !== 'string' || !payload.version))
     throw new ApiError(502, 'TERMINAL_FILES_RESPONSE', 'Versão inválida');
-  return new Response(JSON.stringify(parsed), { headers: { 'Content-Type': 'application/json; charset=utf-8',
+  const projected = operation === 'list' ? { entries: (payload.entries as Array<{name: string; kind: string}>).map(({ name, kind }) => ({ name, kind })) }
+    : operation === 'read' ? { content: payload.content, version: payload.version } : { version: payload.version };
+  return new Response(JSON.stringify(projected), { headers: { 'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
