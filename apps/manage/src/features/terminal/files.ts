@@ -7,9 +7,17 @@ const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_LIST_BYTES = 256 * 1024;
 type FileOperation = 'list' | 'read' | 'write';
 
+// Reject ASCII C0 controls in paths and remote directory entries.
+function hasControlCharacters(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) < 32) return true;
+  }
+  return false;
+}
+
 function validPath(path: unknown): path is string {
   return typeof path === 'string' && path.length > 0 && path.length <= 2048 &&
-    path.startsWith('/') && !path.includes('\0') && !/[\x00-\x1f]/.test(path) &&
+    path.startsWith('/') && !hasControlCharacters(path) &&
     !path.split('/').some(segment => segment === '..' || segment === '.');
 }
 
@@ -66,7 +74,7 @@ export async function terminalFilesRoute(request: Request, env: Env, identity: I
   if (operation === 'list' && (!Array.isArray(payload.entries) || payload.entries.length > 1000 ||
     !payload.entries.every(entry => entry && typeof entry === 'object' &&
       typeof entry.name === 'string' && entry.name.length > 0 && entry.name.length <= 255 &&
-      !/[\x00-\x1f/]/.test(entry.name) && entry.name !== '.' && entry.name !== '..' &&
+      !hasControlCharacters(entry.name) && !entry.name.includes('/') && entry.name !== '.' && entry.name !== '..' &&
       (entry.kind === 'file' || entry.kind === 'directory'))))
     throw new ApiError(502, 'TERMINAL_FILES_RESPONSE', 'Listagem inválida');
   if (operation === 'read' && (typeof payload.content !== 'string' || typeof payload.version !== 'string' ||
