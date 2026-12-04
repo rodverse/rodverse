@@ -1,6 +1,7 @@
 import { ApiError, json, requireOrigin } from '../../auth';
 import type { Env, Identity } from '../../auth';
 import { vmTargets } from './protocol';
+import { boundedText, gatewayConfig } from './gateway';
 
 const SESSION_MAX_AGE_SECONDS = 60;
 const SESSION_LIMIT = 3;
@@ -19,8 +20,7 @@ export async function terminalPreflightRoute(request: Request, env: Env, identit
     throw new ApiError(415, 'TERMINAL_CONTENT_TYPE', 'Use application/json');
   if (Number(request.headers.get('Content-Length') || 0) > 1024)
     throw new ApiError(413, 'TERMINAL_BODY_LIMIT', 'Corpo excede limite');
-  const raw = await request.text();
-  if (raw.length > 1024) throw new ApiError(413, 'TERMINAL_BODY_LIMIT', 'Corpo excede limite');
+  const raw = await boundedText(request, 1024, 413, 'TERMINAL_BODY_LIMIT');
   let payload: unknown;
   try { payload = JSON.parse(raw); }
   catch { throw new ApiError(400, 'TERMINAL_BODY', 'JSON inválido'); }
@@ -31,18 +31,15 @@ export async function terminalPreflightRoute(request: Request, env: Env, identit
     throw new ApiError(400, 'TERMINAL_TARGET', 'Informe apenas targetId');
   if (!vmTargets(env).some(vm => vm.id === value.targetId))
     throw new ApiError(404, 'TERMINAL_TARGET', 'VM não autorizada');
-  const gateway = env.MANAGE_TERMINAL_GATEWAY_URL;
-  const secret = env.MANAGE_TERMINAL_GATEWAY_SECRET;
-  if (!gateway || !secret || secret.length < 32) return json({
-    ready: false, code: 'TERMINAL_GATEWAY_NOT_CONFIGURED',
-    message: 'Destino autorizado, mas o gateway SSH ainda não está configurado.',
-    requirements: { maxSessionAgeSeconds: SESSION_MAX_AGE_SECONDS, maxConcurrentSessions: SESSION_LIMIT },
-  }, 503);
-  let gatewayUrl: URL;
-  try { gatewayUrl = new URL(gateway); }
-  catch { throw new ApiError(503, 'TERMINAL_GATEWAY', 'URL do gateway inválida'); }
-  if (gatewayUrl.protocol !== 'https:' || gatewayUrl.username || gatewayUrl.password || gatewayUrl.search || gatewayUrl.hash)
-    throw new ApiError(503, 'TERMINAL_GATEWAY', 'URL do gateway inválida');
+  try { gatewayConfig(env); }
+  catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return json({
+      ready: false, code: error.code,
+      message: 'Destino autorizado, mas o gateway SSH não está totalmente configurado.',
+      requirements: { maxSessionAgeSeconds: SESSION_MAX_AGE_SECONDS, maxConcurrentSessions: SESSION_LIMIT },
+    }, 503);
+  }
   return json({
     ready: true,
     message: 'Destino autorizado e gateway configurado. A conexão será validada ao abrir a sessão.',
