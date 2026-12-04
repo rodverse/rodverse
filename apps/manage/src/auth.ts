@@ -71,12 +71,13 @@ export interface Env {
 }
 export type Identity = { email: string; jwt: string };
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message: string,
-  ) {
+  public status: number;
+  public code: string;
+
+  constructor(status: number, code: string, message: string) {
     super(message);
+    this.status = status;
+    this.code = code;
     this.name = 'ManageApiError';
   }
 }

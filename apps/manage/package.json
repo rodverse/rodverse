@@ -18,7 +18,7 @@
     "generate:api": "openapi-ts",
     "prebuild": "npm run generate:api",
     "pretypecheck": "npm run generate:api",
-    "test:terminal": "node --experimental-transform-types --test scripts/terminal-gateway.test.mjs"
+    "test:terminal": "node --test scripts/terminal-gateway.test.mjs"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.2",
