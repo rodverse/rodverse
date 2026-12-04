@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal, useTerminal } from '@wterm/react';
 import { GhosttyCore } from '@wterm/ghostty';
 import '@wterm/react/css';
-import { encodeCtrl, sendFrame, toolbarKeys, type ClientFrame } from './terminalTransport';
+import { encodeModifiedInput, sendFrame, toolbarKeys, type ClientFrame } from './terminalTransport';
 
 export type Status = 'idle' | 'connecting' | 'connected' | 'closed' | 'error';
 type Frame = { type: 'ready' } | { type: 'stdout'; data: string } | { type: 'error'; message: string } | { type: 'exit'; code: number | null } | { type: 'pong' };
@@ -16,6 +16,7 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
   const dimensions = useRef({ cols: 80, rows: 24 });
   const [ctrl, setCtrl] = useState(false);
   const [alt, setAlt] = useState(false);
+  const modifiers = useRef({ ctrl: false, alt: false });
   const [notice, setNotice] = useState('');
   useEffect(() => {
     let disposed = false;
@@ -27,22 +28,40 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
     return () => { disposed = true; instance?.dispose(); };
   }, []);
   const socket = useRef<WebSocket | null>(null);
+  const readySocket = useRef<WebSocket | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   useEffect(() => { onStatusChange?.(status); }, [status, onStatusChange]);
   const send = useCallback((frame: ClientFrame) => {
-    const error = sendFrame(socket.current, status === 'connected', frame);
+    const ws = socket.current;
+    const error = sendFrame(ws, ws !== null && readySocket.current === ws, frame);
     if (error) setNotice(error);
-  }, [status]);
+  }, []);
+  const clearModifiers = useCallback(() => {
+    modifiers.current = { ctrl: false, alt: false };
+    setCtrl(false);
+    setAlt(false);
+  }, []);
+  const toggleModifier = (key: 'ctrl' | 'alt') => {
+    const value = !modifiers.current[key];
+    modifiers.current[key] = value;
+    if (key === 'ctrl') setCtrl(value); else setAlt(value);
+    focus();
+  };
+  const sendInput = (data: string, direct = false) => {
+    const { ctrl, alt } = modifiers.current;
+    send({ type: 'stdin', data: direct ? data : encodeModifiedInput(data, ctrl, alt) });
+    clearModifiers();
+  };
   const disconnect = useCallback(() => {
     generation.current++;
     pending.current = false;
     socket.current?.close(1000, 'User disconnect');
     socket.current = null;
-    setCtrl(false);
-    setAlt(false);
+    readySocket.current = null;
+    clearModifiers();
     setStatus('closed');
     setNotice('Sessão desconectada.');
-  }, []);
+  }, [clearModifiers]);
   const connect = useCallback(async () => {
     if (socket.current || pending.current) return;
     pending.current = true;
@@ -74,15 +93,22 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
         if (typeof event.data !== 'string' || event.data.length > 131072) { ws.close(1009); return; }
         let frame: Frame;
         try { frame = JSON.parse(event.data) as Frame; } catch { ws.close(1002); return; }
-        if (frame.type === 'ready') { setStatus('connected'); focus(); }
+        if (frame.type === 'ready') {
+          readySocket.current = ws;
+          setStatus('connected');
+          const error = sendFrame(ws, true, { type: 'resize', ...dimensions.current });
+          if (error) setNotice(error);
+          focus();
+        }
         if (frame.type === 'stdout' && typeof frame.data === 'string') write(frame.data);
         if (frame.type === 'error') setNotice(frame.message);
         if (frame.type === 'exit') { setNotice('Shell encerrado'); ws.close(); }
       };
-      ws.onerror = () => { if (attempt === generation.current) { setStatus('error'); setNotice('Falha na conexão WebSocket'); } };
+      ws.onerror = () => { if (attempt === generation.current) { readySocket.current = null; clearModifiers(); setStatus('error'); setNotice('Falha na conexão WebSocket'); } };
       ws.onclose = () => {
         if (socket.current === ws) socket.current = null;
-        if (attempt === generation.current) setStatus(current => current === 'error' ? current : 'closed');
+        if (readySocket.current === ws) readySocket.current = null;
+        if (attempt === generation.current) { clearModifiers(); setStatus(current => current === 'error' ? current : 'closed'); }
       };
     } catch (error) {
       if (attempt !== generation.current) return;
@@ -90,12 +116,13 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
       setStatus('error');
       setNotice(error instanceof Error ? error.message : 'Falha ao iniciar sessão');
     }
-  }, [targetId, focus, write]);
+  }, [targetId, focus, write, clearModifiers]);
   useEffect(() => () => {
     generation.current++;
     pending.current = false;
     socket.current?.close(1000, 'Unmount');
     socket.current = null;
+    readySocket.current = null;
   }, [targetId]);
   return (
     <div className="flex h-full min-h-[380px] flex-col">
@@ -107,23 +134,18 @@ export function RemoteTerminal({ targetId, onStatusChange }: { targetId: string;
       </div>
       {notice && <p role="alert" className="px-3 py-2 text-xs text-amber-400">{notice}</p>}
       {core ? <Terminal core={core} ref={ref} className="min-h-[320px] flex-1 overflow-hidden p-2" autoResize
-        onData={data => {
-          const input = ctrl ? encodeCtrl(data) : data;
-          send({ type: 'stdin', data: alt ? '\x1b' + input : input });
-          setCtrl(false);
-          setAlt(false);
-        }}
+        onData={data => sendInput(data)}
         onResize={(cols, rows) => { if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 20 || cols > 500 || rows < 5 || rows > 200) return; dimensions.current = { cols, rows }; send({ type: 'resize', cols, rows }); }}
         onError={() => setNotice('Falha ao inicializar WTerm')} /> : <div className="p-4 text-sm text-carbon-400">Carregando Ghostty…</div>}
       <div className="flex shrink-0 gap-1 overflow-x-auto overscroll-x-contain border-t border-carbon-800 p-2 sm:hidden">
         <button type="button" aria-pressed={ctrl} disabled={status !== 'connected'}
           className={'min-h-11 shrink-0 rounded-lg border px-3 text-sm disabled:opacity-40 ' +
             (ctrl ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')}
-          onPointerDown={event => event.preventDefault()} onClick={() => { setCtrl(value => !value); focus(); }}>Ctrl</button>
-        <button type="button" aria-pressed={alt} disabled={status !== 'connected'} className={'min-h-11 shrink-0 rounded-lg border px-3 text-sm disabled:opacity-40 ' + (alt ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')} onPointerDown={event => event.preventDefault()} onClick={() => { setAlt(value => !value); focus(); }}>Alt</button>
+          onPointerDown={event => event.preventDefault()} onClick={() => toggleModifier('ctrl')}>Ctrl</button>
+        <button type="button" aria-pressed={alt} disabled={status !== 'connected'} className={'min-h-11 shrink-0 rounded-lg border px-3 text-sm disabled:opacity-40 ' + (alt ? 'border-violet-400 bg-violet-500/20 text-violet-200' : 'border-carbon-700')} onPointerDown={event => event.preventDefault()} onClick={() => toggleModifier('alt')}>Alt</button>
         {toolbarKeys.map(([label, sequence]) =>
-          <button type="button" key={label} className="min-h-11 rounded-lg border border-carbon-700 px-3 text-sm disabled:opacity-40"
-            disabled={status !== 'connected'} onPointerDown={event => event.preventDefault()} onClick={() => { send({ type: 'stdin', data: alt ? '\x1b' + sequence : sequence }); setCtrl(false); setAlt(false); focus(); }}>{label}</button>)}
+          <button type="button" key={label} className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-carbon-700 px-3 text-sm disabled:opacity-40"
+            disabled={status !== 'connected'} onPointerDown={event => event.preventDefault()} onClick={() => { sendInput(sequence, label.startsWith('Ctrl+') || label === 'Esc'); focus(); }}>{label}</button>)}
       </div>
     </div>
   );

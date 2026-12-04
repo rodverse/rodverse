@@ -5,7 +5,8 @@ describe('terminal control bytes', () => {
   it('encodes every toolbar key', () => {
     expect(toolbarKeys.map(([, value]) => [...new TextEncoder().encode(value)])).toEqual([
       [27], [9], [3], [4], [27,91,68], [27,91,65], [27,91,66], [27,91,67],
-      [27,91,72], [27,91,70], [27,91,53,126], [27,91,54,126],
+      [27,79,72], [27,79,70], [27,91,53,126], [27,91,54,126],
+      [127], [18], [0],
     ]);
   });
   it('preserves Unicode and multi-character input', () => {

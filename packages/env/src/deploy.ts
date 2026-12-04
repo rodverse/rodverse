@@ -333,7 +333,7 @@ export function validateTerminal(runtime: Record<string, string>): void {
     }
     ids.add(vm.id);
   }
-  if (runtime.MANAGE_TERMINAL_GATEWAY_URL !== 'https://photointel-ssh.migos.club')
+  if (!['https://photointel-ssh.migos.club', 'https://terminal.migos.club'].includes(runtime.MANAGE_TERMINAL_GATEWAY_URL))
     throw new Error('Terminal gateway must use the approved Access-protected hostname');
 }
 
@@ -344,7 +344,7 @@ export function deployBindings(raw: string, target: DeploymentTarget) {
   if (target === 'preview') {
     for (const key of Object.keys(runtime)) {
       if (RUNTIME_SECRET_FIELDS.has(key) ||
-          /^(?:MANAGE_TERMINAL_|MANAGE_CODESPACES_|GITHUB_API_TOKEN|GITHUB_TOKEN|.*(?:SECRET|PRIVATE_KEY|PASSWORD|CREDENTIAL|TOKEN))$/i.test(key)) {
+          /^(?:MANAGE_TERMINAL_.*|MANAGE_CODESPACES_.*|GITHUB_API_TOKEN|GITHUB_TOKEN|.*(?:SECRET|PRIVATE_KEY|PASSWORD|CREDENTIAL|TOKEN))$/i.test(key)) {
         delete runtime[key];
       }
     }

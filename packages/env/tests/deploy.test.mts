@@ -299,3 +299,20 @@ test('renderer rejects GitHub workflow credentials while preserving the GCP refe
     githubSecrets: {CLOUDFLARE_API_TOKEN: 'github-token'},
   }), /Direct GitHub values for workflow credential CLOUDFLARE_API_TOKEN/);
 });
+
+
+test('new gateway exact HTTPS origin is approved', () => {
+  assert.doesNotThrow(() => validateTerminal({...runtime, MANAGE_TERMINAL_GATEWAY_URL: 'https://terminal.migos.club'}));
+  for (const url of ['https://terminal.migos.club.attacker.example', 'https://terminal.migos.club/path', 'http://terminal.migos.club']) {
+    assert.throws(() => validateTerminal({...runtime, MANAGE_TERMINAL_GATEWAY_URL: url}), /approved/);
+  }
+});
+
+test('preview strips complete terminal and Codespaces binding namespaces', () => {
+  const result = deployBindings(JSON.stringify({extra_environment: {
+    ...runtime, MANAGE_TERMINAL_ACCESS_CLIENT_ID: 'private', MANAGE_TERMINAL_ACCESS_CLIENT_SECRET: 'private',
+    MANAGE_CODESPACES_OWNER: 'private', PUBLIC_FEATURE: 'enabled',
+  }}), 'preview');
+  assert.equal(Object.keys(result.runtime).some(key => key.startsWith('MANAGE_TERMINAL_') || key.startsWith('MANAGE_CODESPACES_')), false);
+  assert.equal(result.runtime.PUBLIC_FEATURE, 'enabled');
+});
