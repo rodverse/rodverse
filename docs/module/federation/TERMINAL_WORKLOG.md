@@ -79,3 +79,7 @@ User-provided VPS evidence: dedicated Node 24.22.3/npm 11.19.1; installer comple
 ## 02.8 — Local integration verified (2026-12-03)
 
 VPS evidence supplied by operator: Node 24.22.3, systemd active on loopback 8791, PID 3905831. At d15f951, 14/14 unit tests and all five smoke checks passed: health, unauthenticated WebSocket rejection, PTY/resize, ticket replay rejection, SFTP list/read/write/version conflict. Prior SFTP 503 resolved after SSH_FX_EOF handling. Added regression test (execution pending). Local secret configured; Infisical synchronization, Access policy, Tunnel and browser validation remain pending. Do not publish origin until Access service authentication is verified.
+
+## 02.9 — Credential bootstrap CLI verified (2026-12-04)
+
+Orb main d42317e: Node 24 operator CLI, fixed Infisical prod/terminal scope, create-only HMAC and unified JSON credential pair, Cloudflare inventory checks, no automatic retries, local apply lock and reconciliation on uncertain outcomes. All 40 mocked tests passed locally and on the real VPS using Node v24.22.3 (Orb exec faf6a0cd-e5e0-49cb-a867-72047923cb36). Host checkout clean at d42317e. See Orb docs/runbooks/terminal-secret-provisioning.md. No real credentials, DNS, Access policy or tunnel config modified. Dedicated Infisical scoped bootstrap identity and Cloudflare API token still need confirmation through trusted local channels. Actual dry-run/apply and remote authentication are not yet validated. Existing gateway and legacy ingress remain untouched. No Python added.
