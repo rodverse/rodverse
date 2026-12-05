@@ -33,6 +33,11 @@ for (const line of diff.split('\n')) {
 let hasUnformatted = false;
 
 for (const [file, ranges] of fileRanges) {
+  // Match the root format scripts: frontend and relay source, not CI YAML.
+  if (
+    !/^(apps\/(web|manage)\/|infra\/cloudflare\/cloud-run-proxy\/)/.test(file) ||
+    !/\.(js|mjs|cjs|jsx|ts|tsx|css|html|json|jsonc)$/.test(file)
+  ) continue;
   const info = await prettier.getFileInfo(file, { ignorePath: '.prettierignore' });
   if (info.ignored || !info.inferredParser) continue;
 

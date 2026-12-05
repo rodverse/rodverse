@@ -77,7 +77,7 @@ jobs:
         with:
           node-version: '26'
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: "🧭 Resolver range do diff"
         id: range
@@ -88,13 +88,11 @@ jobs:
 
       - name: "📦 Instalar dependências (Prettier)"
         if: steps.range.outputs.skip != 'true'
-        run: npm --prefix apps/web ci --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: "✨ Verificar formatação no diff modificado"
         if: steps.range.outputs.skip != 'true'
-        env:
-          NODE_PATH: ${{ github.workspace }}/apps/web/node_modules
-        run: node scripts/ci/prettier-diff.mts "${{ steps.range.outputs.base_sha }}" "${{ steps.range.outputs.head_sha }}"
+        run: node scripts/ci/prettier-changed.mts "${{ steps.range.outputs.base_sha }}" "${{ steps.range.outputs.head_sha }}"
 
   # ============================================================================
   # 2. Backend & Workers (Python)

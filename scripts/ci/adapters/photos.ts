@@ -35,7 +35,20 @@ if(matches.length!==1||! /^[a-f0-9]{64}$/i.test(matches[0].aud))throw new Error(
 const bridge=apps.filter(a=>a.name==='photointel-bridge'&&domains(a).includes(origin.hostname+'/v1/bridge/*'));
 if(bridge.length>1||(bridge.length===1&&!/^[a-f0-9]{64}$/i.test(bridge[0].aud)))throw new Error('Invalid Bridge Access application');
 let cloudRun:string;
-try{cloudRun=execFileSync('gcloud',['run','services','describe','photointel-api','--region',c.region,'--project',c.project_id,'--format=value(status.url)'],{encoding:'utf8',timeout:45000,stdio:['ignore','pipe','pipe']}).trim();}catch{throw new Error('Cloud Run discovery failed; verify run.services.get permission');}
+try {
+  cloudRun = execFileSync('gcloud', ['run', 'services', 'describe', 'photointel-api', '--region', c.region, '--project', c.project_id, '--format=value(status.url)'], { encoding: 'utf8', timeout: 45000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+} catch (error) {
+  const failure = error as { stderr?: string | Buffer; code?: string; signal?: string };
+  const detail = String(failure.stderr ?? '').toLowerCase();
+  // Never print raw provider output; it may contain credential material.
+  const reason = failure.code === 'ETIMEDOUT' ? 'TIMEOUT'
+    : failure.code === 'ENOENT' ? 'GCLOUD_NOT_INSTALLED'
+    : /attribute condition|invalid_grant|unauthorized_client|unauthenticated|invalid credential|refresh.*auth|iamcredentials|serviceaccounts.getaccesstoken/.test(detail) ? 'WIF_AUTHENTICATION'
+    : /permission_denied|permission.*denied|403|does not have permission/.test(detail) ? 'PERMISSION_DENIED'
+    : /not_found|not found|404|could not find/.test(detail) ? 'SERVICE_NOT_FOUND'
+    : 'PROVIDER_ERROR';
+  throw new Error('Cloud Run discovery failed: ' + reason + ' (photointel-api; check deployment WIF, run.services.get and configured region)');
+}
 const api=new URL(cloudRun);
 if(api.protocol!=='https:'||!api.hostname.endsWith('.run.app')||api.username||api.password||api.port||api.pathname!=='/'||api.search||api.hash)throw new Error('Invalid Cloud Run origin');
 const vars:Record<string,unknown>={CLOUD_RUN_ORIGIN:api.origin,FRONTEND_ORIGIN:origin.origin,ACCESS_TEAM_DOMAIN:c.access_team_domain,ACCESS_AUDIENCE:matches[0].aud,RELEASE_SHA:sha};
