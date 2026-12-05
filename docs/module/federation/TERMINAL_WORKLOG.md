@@ -98,3 +98,12 @@ Orb main d42317e: Node 24 operator CLI, fixed Infisical prod/terminal scope, cre
 - Correct xterm Ctrl/Alt arrows, Home/End SS3 and modified Backspace; add direct Atuin and autosuggest keys. One-shot modifier state and WebSocket readiness use refs to avoid stale renders. Resend current dimensions on ready. No automatic shell input replay.
 - Routine Manage release now preserves externally provisioned terminal bindings rather than reapplying old gateway values. The configuration parser accepts only the exact legacy/new HTTPS origins, and preview strips both private namespaces entirely. Wrangler's keep-vars behavior preserves existing variables and secrets.
 - Node 24.22.3 local tests: 5 mobile input and 33 environment/config tests passed; adapter syntax passed. Full CI, real device validation and protected gateway cutover remain pending. No Python added. No live Cloudflare changes.
+
+
+## 03.2 — Manage published, edge activation automated (2026-12-05)
+
+- Manage release c1f97490: manual Actions run 47514297775 and build/deploy succeeded. Cloudflare independently confirms production deployment 3d4fb792-9e59-4caa-9306-1547ba29314a, version ba2f54bf-8d2e-448a-b68b-f088d04222a4 at 100%. Test UI at https://photos-manage.migos.club/terminal. Actual SSH connection is not yet enabled.
+- Manage typecheck passed on real VPS checkout at 49e7f160 (Orb exec b6bebc70-0099-499b-9b1c-aeeee3013006); terminal and Prettier CI checks passed at c1f97490. Photos Web deployment failure is isolated to GCP WIF authentication; it is not a Manage build failure.
+- Post-deployment read-only Cloudflare inventory: terminal DNS, Access application and dedicated service token absent; tunnel revision 3 with two protected existing routes and 404 fallback; four terminal bindings remain, HMAC binding absent.
+- Orb main 552d346: Node 24 guarded edge activation CLI with vault/HMAC matching, local health check, complete inventory, overlap detection, strict Access service policy, revision rechecks, DNS last, post-write verification, reconciliation lock. Seven new mocked tests passed in local Node 24; real credentials not supplied and no external mutations executed.
+- Remaining: scoped Infisical identity and API tokens through trusted local channel; run credential bootstrap, edge dry-run/apply, remote smoke and reviewed Worker cutover; Safari acceptance. See Orb runbook. Preserve legacy gateway.
