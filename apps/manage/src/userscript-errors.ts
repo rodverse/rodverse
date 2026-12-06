@@ -1,5 +1,6 @@
 import { ApiError, json, type D1Binding, type Identity } from './auth';
 import type { Env } from './auth';
+import { manageSentryEndpoint } from './sentry';
 
 const REPOSITORY = 'rodkisten/userscripts-cf';
 const MAX_PAYLOAD_BYTES = 24_000;
@@ -183,6 +184,27 @@ export async function ingestUserscriptError(request: Request, env: Env): Promise
   await env.DEPLOY_DB.prepare(`DELETE FROM userscript_error_occurrences WHERE id IN (
     SELECT id FROM userscript_error_occurrences WHERE repository = ? ORDER BY occurred_at DESC LIMIT -1 OFFSET 12000
   )`).bind(REPOSITORY).run();
+  // Preserve the existing D1/Dock contract even if the external collector fails.
+  const dsn = env.RUSTRAK_USERSCRIPTS_DSN;
+  const endpoint = manageSentryEndpoint(dsn);
+  if (dsn && endpoint && new URL(endpoint).hostname === 'errors.migos.club') {
+    const eventId = crypto.randomUUID().replace(/-/g, '');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprint));
+    const group = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    const event = {
+      event_id: eventId, timestamp: now, platform: 'javascript', level: 'error',
+      logger: 'userscripts', fingerprint: ['userscripts', group],
+      exception: { values: [{ type: 'UserscriptError', value: 'Captured userscript exception' }] },
+    };
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3000),
+        headers: { 'Content-Type': 'application/x-sentry-envelope' },
+        body: [JSON.stringify({ event_id: eventId, dsn }), JSON.stringify({ type: 'event' }), JSON.stringify(event), ''].join('\n'),
+      });
+      if (!response.ok) console.warn('Rustrak userscript delivery failed', response.status);
+    } catch { console.warn('Rustrak userscript delivery unavailable'); }
+  }
   return new Response(JSON.stringify({ ok: true }), { status: 202, headers: {
     'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff',
