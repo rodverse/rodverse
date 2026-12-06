@@ -33,7 +33,8 @@ export function initManageSentry(): void {
     environment: import.meta.env.MODE,
     release: import.meta.env.VITE_MANAGE_RELEASE || undefined,
     defaultIntegrations: false,
-    integrations: [Sentry.linkedErrorsIntegration()],
+    integrations: [Sentry.linkedErrorsIntegration(), Sentry.globalHandlersIntegration(), Sentry.dedupeIntegration()],
+    sendDefaultPii: false,
     attachStacktrace: true,
     beforeSend(event) {
       delete event.request;
