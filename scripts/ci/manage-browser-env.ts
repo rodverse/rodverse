@@ -8,7 +8,7 @@ const org = String(extra.SENTRY_ORG ?? '').trim();
 if (org && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org)) throw new Error('Invalid Sentry organization');
 if (dsn) {
   const u = new URL(dsn);
-  if (u.protocol !== 'https:' || !/^[a-f0-9]{12,64}$/i.test(u.username) || u.password || !u.hostname.endsWith('.sentry.io') || !/^\/[0-9]+\/?$/.test(u.pathname) || u.search || u.hash) throw new Error('Invalid public Sentry DSN');
+  if (u.protocol !== 'https:' || !/^[a-f0-9]{12,64}$/i.test(u.username) || u.password || !(u.hostname.endsWith('.sentry.io') || u.hostname === 'errors.migos.club') || u.port || !/^\/[0-9]+\/?$/.test(u.pathname) || u.search || u.hash) throw new Error('Invalid public Sentry DSN');
 }
 const output = process.env.GITHUB_ENV;
 if (!output) throw new Error('GITHUB_ENV unavailable');
