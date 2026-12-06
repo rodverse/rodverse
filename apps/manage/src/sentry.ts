@@ -66,10 +66,10 @@ export function manageSentryEndpoint(dsn: string | undefined): string | undefine
       !PATTERNS.SENTRY_DSN_USER.test(uri.username) ||
       uri.search ||
       uri.hash ||
-      !PATTERNS.SENTRY_HOST.test(uri.hostname)
+      !(PATTERNS.SENTRY_HOST.test(uri.hostname) || uri.hostname === 'errors.migos.club') || uri.port
     ) return undefined;
 
-    return `${uri.origin}/api/${project}/envelope/`;
+    return `${uri.origin}/api/${project}/envelope/${uri.hostname === 'errors.migos.club' ? '?sentry_key=' + encodeURIComponent(uri.username) : ''}`;
   } catch {
     return undefined;
   }
@@ -196,6 +196,7 @@ export function captureManageError(
   // Dispatch to Sentry asynchronously (handled by context.waitUntil in the main router)
   const delivered = fetch(endpoint, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/x-sentry-envelope' },
     body: envelope,
     signal: AbortSignal.timeout(SENTRY_CONFIG.FETCH_TIMEOUT_MS),
