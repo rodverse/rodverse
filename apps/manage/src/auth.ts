@@ -58,6 +58,7 @@ export interface Env {
   SENTRY_API_TOKEN?: string;
   /** Public DSN for the independent Manage Sentry project, not an API token. */
   SENTRY_DSN?: string;
+  RUSTRAK_USERSCRIPTS_DSN?: string;
   /** Optional billing integrations, all credentials remain server-side. */
   GITHUB_BILLING_OWNER?: string;
   GITHUB_BILLING_SCOPE?: string;
