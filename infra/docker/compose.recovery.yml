@@ -1,0 +1,49 @@
+# Standalone recovery stack: existing external PostgreSQL and private R2.
+# Run from repository root with --env-file .env.runtime.
+name: photointel-recovery
+x-runtime: &runtime
+  image: ${PHOTOINTEL_IMAGE:?set a versioned API image}
+  env_file: ../../.env.runtime
+  environment:
+    APP_ENV: production
+    AUTH_MODE: cloudflare
+    EXECUTION_PLATFORM: vps
+    STORAGE_BACKEND: r2
+    DATABASE_REQUIRE_TLS: "true"
+    DATABASE_URL: ${APP_DATABASE_URL:?configure existing limited database role}
+    MIGRATION_DATABASE_URL: ""
+    GCP_JOB_DISPATCH_ENABLED: "false"
+    VERIFICATION_GATES_ENFORCED: "true"
+    ICLOUD_ENABLED: "false"
+    GPU_ENABLED: "false"
+    AUTO_PREVIEW_REPAIR_ENABLED: "false"
+    AUTO_DELETE_ENABLED: "false"
+    WORKER_CONCURRENCY: "1"
+    DATABASE_POOL_SIZE: "2"
+    DATABASE_MAX_OVERFLOW: "0"
+    TEMP_DIRECTORY: /tmp/processing
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=128m"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  stop_grace_period: 30s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  api:
+    <<: *runtime
+    ports:
+      - "127.0.0.1:${PHOTOINTEL_RECOVERY_PORT:-18081}:8000"
+    mem_limit: 512m
+    cpus: 0.75
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+# No worker, scheduler, migration, local database or public ingress in recovery.
+# API is authenticated but not guaranteed read-only: do not route production
+# traffic until mutation endpoints and database privileges have been audited.
