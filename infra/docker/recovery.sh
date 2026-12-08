@@ -15,6 +15,16 @@ case "${1:-preflight}" in
         git archive HEAD | docker build -f infra/docker/api.Dockerfile -t "photointel-recovery:$sha" -
         printf 'Built image: photointel-recovery:%s\n' "$sha"
         ;;
+    sync-secrets)
+        identity="${PHOTOINTEL_IDENTITY_FILE:-$HOME/.config/photointel/infisical.env}"
+        test -f "$identity" || { echo "Missing Infisical identity" >&2; exit 1; }
+        image="${PHOTOINTEL_BOOTSTRAP_IMAGE:?set trusted existing recovery image}"
+        docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$identity:/identity.env:ro" \
+            -v "$PWD/infra/docker/infisical_sync.py:/sync.py:ro" \
+            -v "$PWD:/runtime" \
+            --entrypoint /app/.venv/bin/python "$image" /sync.py </dev/null
+        ;;
     preflight)
         test -f .env.runtime || { echo "Missing .env.runtime" >&2; exit 1; }
         test "$(stat -c %a .env.runtime)" = 600 || {
@@ -24,7 +34,7 @@ case "${1:-preflight}" in
             echo "Invalid recovery Compose configuration" >&2; exit 1;
         }
         # Validate settings in an isolated one-shot container, without starting dependent services.
-        compose run --rm --no-deps --entrypoint python api -c '
+        compose run --rm --no-deps -T --interactive=false --entrypoint python api -c '
 from photointel.config import Settings
 try:
     s = Settings(_env_file=None)
@@ -38,13 +48,13 @@ try:
 except Exception:
     raise SystemExit("Recovery settings validation failed") from None
 print("Recovery settings valid")
-' 
+' </dev/null
         ;;
     status)
         compose ps
         ;;
     *)
-        echo "Usage: sh infra/docker/recovery.sh [build|preflight|status]" >&2
+        echo "Usage: sh infra/docker/recovery.sh [build|sync-secrets|preflight|status]" >&2
         exit 2
         ;;
 esac
